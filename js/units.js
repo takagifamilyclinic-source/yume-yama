@@ -1,0 +1,58 @@
+// 単元の台帳の入口（算数＋漢字）。純粋モジュール。
+import { MATH_UNITS } from "../data/units-math.js";
+import { KANJI_G1 } from "../data/kanji/g1.js";
+import { KANJI_G2 } from "../data/kanji/g2.js";
+import { KANJI_G3 } from "../data/kanji/g3.js";
+import { KANJI_G4 } from "../data/kanji/g4.js";
+import { KANJI_G5 } from "../data/kanji/g5.js";
+import { KANJI_G6 } from "../data/kanji/g6.js";
+
+export const KANJI_BY_GRADE = {
+  1: KANJI_G1,
+  2: KANJI_G2,
+  3: KANJI_G3,
+  4: KANJI_G4,
+  5: KANJI_G5,
+  6: KANJI_G6,
+};
+
+export const GRADES = [1, 2, 3, 4, 5, 6];
+export const KANJI_UNIT_SIZE = 10;
+
+// 漢字は学年の配列を並び順のまま10字ずつ区切る（教科書の順への並べ替えは後の段）。
+function kanjiUnits() {
+  const out = [];
+  for (const grade of GRADES) {
+    const list = KANJI_BY_GRADE[grade];
+    for (let i = 0, n = 1; i < list.length; i += KANJI_UNIT_SIZE, n++) {
+      out.push({
+        id: `kanji-g${grade}-${String(n).padStart(2, "0")}`,
+        subject: "kanji",
+        grade,
+        name: `${grade}年の漢字 ${n}`,
+        kana: `${grade}ねんの かんじ ${n}`,
+        available: true,
+        kanji: list.slice(i, i + KANJI_UNIT_SIZE).map((k) => k.kanji),
+        cosCode: null,
+      });
+    }
+  }
+  return out;
+}
+
+export const UNITS = [...MATH_UNITS, ...kanjiUnits()].map((u, i) => ({
+  ...u,
+  order: i,
+}));
+
+const BY_ID = new Map(UNITS.map((u) => [u.id, u]));
+
+export function unitById(id) {
+  return BY_ID.get(id);
+}
+
+export function unitsOf(grade, subject) {
+  return UNITS.filter((u) => u.grade === grade && u.subject === subject);
+}
+
+export const SUBJECTS = ["math", "kanji"];
