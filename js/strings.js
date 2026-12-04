@@ -163,6 +163,7 @@ export const STRINGS = {
   "nav.map": S("ちず", "地図"),
 
   "quest.title": S("きょうの クエスト"),
+  "battle.crit": S("かいしんの いちげき!"),
   "home.gradeAsk": S(
     "4がつに なったよ。おうちの ひとに がくねんを みて もらってね",
     "4月に なったよ。おうちの 人に 学年を 見て もらってね",

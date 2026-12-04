@@ -1,16 +1,28 @@
 // バトルの舞台。出題・採点はしない。見せ方だけ。
 // 主人公に体力は無く、負けて終わることは無い。
-import { h } from "./dom.js";
+import { h, s } from "./dom.js";
 import { t } from "../strings.js";
 import { heroEl } from "./hero.js";
 import { enemyPic, nakamaPic } from "./pic.js";
 import { sfx } from "./sfx.js";
 
 function replay(el, cls) {
-  el.classList.remove("is-attack", "is-hit");
+  el.classList.remove("is-attack", "is-hit", "is-shake", "is-pop");
   void el.offsetWidth; // 同じ動きをもう一度はじめる
   el.classList.add(cls);
 }
+
+const STAR = "50,2 61,36 97,36 68,57 79,92 50,71 21,92 32,57 3,36 39,36";
+const BURST = "50,0 60,30 88,12 72,40 100,50 72,60 88,88 60,70 50,100 40,70 12,88 28,60 0,50 28,40 12,12 40,30";
+const shape = (points, fill, size) =>
+  s(
+    "svg",
+    { viewBox: "0 0 100 100", width: size, height: size, "aria-hidden": "true" },
+    s("polygon", { points, fill, stroke: "#ffffff", "stroke-width": 6, "stroke-linejoin": "round" }),
+  );
+const BOLT_COLOR = { p1: "#5cc8ff", p2: "#ff8fc7" };
+const still = () =>
+  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function battleStage(profile, { grade, subject, boss, total }) {
   const g = profile.grade;
@@ -31,6 +43,48 @@ export function battleStage(profile, { grade, subject, boss, total }) {
   let left = total;
   let run = 0;
 
+  // こうげきの見た目（星がとぶ・はじける・数字がとぶ）。終わったら消す。
+  const mid = (node) => {
+    const a = node.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    return { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2 };
+  };
+  function fx(cls, at, kid, delay = 0, extra = "") {
+    const node = h(
+      "span",
+      { class: "fx " + cls, style: `left:${at.x}px;top:${at.y}px;animation-delay:${delay}ms;${extra}` },
+      kid,
+    );
+    el.append(node);
+    node.addEventListener("animationend", () => node.remove());
+    setTimeout(() => node.remove(), delay + 1200);
+    return node;
+  }
+  function attackFx(big) {
+    if (still()) return;
+    const from = mid(hero);
+    const to = mid(enemy);
+    const color = BOLT_COLOR[profile.id] ?? "#ffd76a";
+    fx("fx-bolt", from, shape(STAR, color, big ? 44 : 30), 0, `--dx:${to.x - from.x}px;--dy:${to.y - from.y}px`);
+    fx("fx-burst", to, shape(BURST, big ? "#ff7a3c" : "#ffd76a", big ? 130 : 96), 220);
+    fx("fx-dmg" + (big ? " is-big" : ""), { x: to.x, y: to.y - 40 }, String(big ? 30 + run * 5 : 10 + run * 2), 240);
+    if (big) {
+      fx("fx-crit", { x: (from.x + to.x) / 2, y: from.y + 14 }, h("span", { html: t("battle.crit", g) }), 200);
+      replay(el, "is-shake");
+    }
+  }
+  function ouchFx() {
+    if (still()) return;
+    fx("fx-burst is-ouch", mid(hero), shape(BURST, "#c9c2d6", 64), 150);
+  }
+  function winFx() {
+    if (still()) return;
+    const to = mid(enemy);
+    [[-44, -30, 0], [40, -44, 120], [-10, 26, 240], [50, 20, 360]].forEach(([dx, dy, d]) =>
+      fx("fx-burst", { x: to.x + dx, y: to.y + dy }, shape(STAR, "#ffd76a", 54), d),
+    );
+  }
+
   return {
     el,
     // counts=false は、まちがい直し（体力は動かさない）
@@ -38,8 +92,10 @@ export function battleStage(profile, { grade, subject, boss, total }) {
       sfx("ok");
       replay(hero, "is-attack");
       replay(enemy, "is-hit");
+      if (counts) run += 1;
+      // 3問つづけて正解すると、大きな一げき
+      attackFx(counts && run >= 3);
       if (!counts) return;
-      run += 1;
       if (left > 0) pips[--left].classList.add("is-gone");
       hp.setAttribute("aria-label", `${t("battle.enemy", g)} ${left}`);
       combo.innerHTML = run >= 2 ? t("battle.combo", g, { n: run }) : "";
@@ -50,6 +106,7 @@ export function battleStage(profile, { grade, subject, boss, total }) {
       sfx("ng");
       replay(enemy, "is-attack");
       replay(hero, "is-hit");
+      ouchFx();
       if (!counts) return;
       run = 0;
       combo.innerHTML = "";
@@ -57,6 +114,7 @@ export function battleStage(profile, { grade, subject, boss, total }) {
     },
     end(defeated) {
       sfx(defeated ? "win" : "away");
+      if (defeated) winFx();
       enemy.classList.remove("is-attack", "is-hit");
       enemy.classList.add(defeated ? "is-down" : "is-away");
       combo.innerHTML = "";
