@@ -39,6 +39,13 @@ export const STRINGS = {
   "play.answer": S("こたえは {a}", "答えは {a}"),
   "play.enter": S("こたえる", "答える"),
   "play.erase": S("けす", "消す"),
+  "memo.title": S(
+    "けいさん メモ（ゆびで かけるよ）",
+    "計算メモ（ゆびで 書けるよ）",
+  ),
+  "memo.hissan": S("ひっさんの かたちに する", "ひっ算の 形に する"),
+  "memo.undo": S("ひとつ もどす", "1つ もどす"),
+  "memo.clear": S("ぜんぶ けす", "ぜんぶ 消す"),
   "play.nextq": S("つぎへ", "次へ"),
   "play.finish": S("けっかを みる", "けっかを 見る"),
   "play.quit": S("やめる"),

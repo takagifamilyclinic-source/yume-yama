@@ -19,6 +19,7 @@ import {
 import { battleStage } from "./battle.js";
 import { chestPic, shardPic, nakamaPic } from "./pic.js";
 import { sfx } from "./sfx.js";
+import { memoPad } from "./memo.js";
 import { companionView, pickMore } from "../daily.js";
 import { buildPlacement, applyPlacement } from "../placement.js";
 import { recordTry, completeQuest, completeMore, setGate } from "../state.js";
@@ -56,6 +57,11 @@ export function mount(el, ctx, params = {}) {
   const questSlot = params.quest ?? null;
   // 宝箱のあとの「つづき」（10問・バッジも動く）
   const isMore = questSlot === "more";
+  // 算数の問題には 計算メモ（ます目の 紙）を 出す
+  const isMath =
+    (params.placement?.subject ??
+      params.gate?.subject ??
+      unitById(params.unitId)?.subject) === "math";
   const size = questSlot && params.n === 5 ? 5 : 10;
   let questions;
   try {
@@ -324,7 +330,16 @@ export function mount(el, ctx, params = {}) {
           (q.text.length > 22 ? " is-long" : ""),
         text: q.text,
       }),
-      q.kind === "number" ? numberPad(q) : choicePad(q),
+      isMath
+        ? h(
+            "div",
+            { class: "ask-row" },
+            q.kind === "number" ? numberPad(q) : choicePad(q),
+            memoPad(q, g),
+          )
+        : q.kind === "number"
+          ? numberPad(q)
+          : choicePad(q),
     );
   }
 
