@@ -4,7 +4,12 @@
 //   {gate:{grade,subject}}   … 関門（地図のしるしだけ）
 //   {placement:{grade,subject}} … はじめのチェック（バトルにしない）
 import { h, clear } from "./dom.js";
-import { t, unitLabel, dateLabel, escapeHtml as escapeText } from "../strings.js";
+import {
+  t,
+  unitLabel,
+  dateLabel,
+  escapeHtml as escapeText,
+} from "../strings.js";
 import { badgeChip } from "./common.js";
 import {
   buildUnitSession,
@@ -14,9 +19,9 @@ import {
 import { battleStage } from "./battle.js";
 import { chestPic, shardPic, nakamaPic } from "./pic.js";
 import { sfx } from "./sfx.js";
-import { companionView } from "../daily.js";
+import { companionView, pickMore } from "../daily.js";
 import { buildPlacement, applyPlacement } from "../placement.js";
-import { recordTry, completeQuest, setGate } from "../state.js";
+import { recordTry, completeQuest, completeMore, setGate } from "../state.js";
 import { badgeOf, nextGoldDate, silverDates } from "../badge.js";
 import { levelOf } from "../level.js";
 import { unitById } from "../units.js";
@@ -49,6 +54,8 @@ export function mount(el, ctx, params = {}) {
 
   const gate = params.gate ?? null;
   const questSlot = params.quest ?? null;
+  // 宝箱のあとの「つづき」（10問・バッジも動く）
+  const isMore = questSlot === "more";
   const size = questSlot && params.n === 5 ? 5 : 10;
   let questions;
   try {
@@ -71,7 +78,8 @@ export function mount(el, ctx, params = {}) {
 
   // 金バッジに挑戦できる回と関門は「ぬし」
   const goldDay = unit ? nextGoldDate(p.units[unit.id]) : null;
-  const isBoss = Boolean(gate) || (size === 10 && !!goldDay && goldDay <= ctx.today());
+  const isBoss =
+    Boolean(gate) || (size === 10 && !!goldDay && goldDay <= ctx.today());
   const stage = isPlacement
     ? null
     : battleStage(p, {
@@ -81,7 +89,11 @@ export function mount(el, ctx, params = {}) {
         total: mainTotal,
       });
   const backTo = questSlot ? "home" : "pick";
-  const backParams = gate ? { subject: gate.subject } : unit ? { subject: unit.subject } : {};
+  const backParams = gate
+    ? { subject: gate.subject }
+    : unit
+      ? { subject: unit.subject }
+      : {};
 
   const wrap = h("div", { class: "page page-play" });
   el.append(wrap);
@@ -352,7 +364,11 @@ export function mount(el, ctx, params = {}) {
     }
 
     const rate = correct / total;
-    const defeated = gate ? rate >= 0.9 : size === 5 ? correct >= 4 : rate >= 0.7;
+    const defeated = gate
+      ? rate >= 0.9
+      : size === 5
+        ? correct >= 4
+        : rate >= 0.7;
     const shardsBefore = p.shards;
     const chestBefore = p.daily.chest;
     const before = unit ? badgeOf(p.units[unit.id]).badge : "none";
@@ -362,7 +378,9 @@ export function mount(el, ctx, params = {}) {
     // 10問の単元の回だけが、バッジの記録になる
     if (unit && size === 10)
       next = recordTry(next, p.id, unit.id, correct, total, ctx.today());
-    if (questSlot) next = completeQuest(next, p.id, questSlot, ctx.today());
+    if (isMore) next = completeMore(next, p.id, ctx.today());
+    else if (questSlot)
+      next = completeQuest(next, p.id, questSlot, ctx.today());
     if (gate && defeated)
       next = setGate(next, p.id, `${gate.subject}-${gate.grade}`, ctx.today());
     if (next !== ctx.state) ctx.commit(next);
@@ -376,10 +394,16 @@ export function mount(el, ctx, params = {}) {
     const newCompanion =
       companionView(after.shards).owned > companionView(shardsBefore).owned;
     const questDone = after.daily.quests.filter((q) => q.done).length;
+    const moreShard = isMore && after.shards > shardsBefore;
 
     stage.end(defeated);
     if (chestNow) setTimeout(() => sfx("chest"), 700);
-    const again = () => ctx.go("play", params);
+    // つづきの「もういちど」は、そのとき出す次の単元へ
+    const again = () => {
+      if (!isMore) return ctx.go("play", params);
+      const nu = pickMore(after, ctx.today(), after.daily.more ?? 0);
+      ctx.go("play", nu ? { ...params, unitId: nu.id } : params);
+    };
     put(
       h("h1", {
         class: "page-title",
@@ -390,13 +414,17 @@ export function mount(el, ctx, params = {}) {
       stage.el,
       h("p", {
         class: "result-battle " + (defeated ? "is-win" : "is-away"),
-        html: gate && defeated
-          ? t("battle.gateWin", g)
-          : t(defeated ? "battle.win" : "battle.away", g),
+        html:
+          gate && defeated
+            ? t("battle.gateWin", g)
+            : t(defeated ? "battle.win" : "battle.away", g),
       }),
       scoreLine,
       fixed > 0
-        ? h("p", { class: "result-fixed", html: t("battle.fixed", g, { n: fixed }) })
+        ? h("p", {
+            class: "result-fixed",
+            html: t("battle.fixed", g, { n: fixed }),
+          })
         : null,
       unit && size === 10
         ? h("div", { class: "result-badge" }, badgeChip(badge, g, true, 96))
@@ -419,35 +447,63 @@ export function mount(el, ctx, params = {}) {
       gate && !defeated
         ? h("p", { class: "lead", html: t("battle.gateNeed", g) })
         : null,
-      questSlot
+      isMore
         ? h(
             "div",
-            { class: "result-quest" + (chestNow ? " is-chest" : "") },
-            chestNow ? chestPic(true, 96) : null,
+            { class: "result-quest" },
             h("p", {
               class: "result-quest-line",
-              html: chestNow
+              html: moreShard
                 ? t("quest.shardGet", g)
-                : t("quest.progress", g, { done: questDone }),
+                : t("quest.moreCount", g, { n: after.daily.more ?? 0 }),
             }),
-            chestNow ? shardPic(44) : null,
+            moreShard ? shardPic(44) : null,
             newCompanion
               ? h(
                   "div",
                   { class: "result-nakama" },
                   nakamaPic(companionView(after.shards).owned, 96),
-                  h("p", { class: "result-up", html: t("quest.companionGet", g) }),
+                  h("p", {
+                    class: "result-up",
+                    html: t("quest.companionGet", g),
+                  }),
                 )
               : null,
           )
-        : null,
+        : questSlot
+          ? h(
+              "div",
+              { class: "result-quest" + (chestNow ? " is-chest" : "") },
+              chestNow ? chestPic(true, 96) : null,
+              h("p", {
+                class: "result-quest-line",
+                html: chestNow
+                  ? t("quest.shardGet", g)
+                  : t("quest.progress", g, { done: questDone }),
+              }),
+              chestNow ? shardPic(44) : null,
+              newCompanion
+                ? h(
+                    "div",
+                    { class: "result-nakama" },
+                    nakamaPic(companionView(after.shards).owned, 96),
+                    h("p", {
+                      class: "result-up",
+                      html: t("quest.companionGet", g),
+                    }),
+                  )
+                : null,
+            )
+          : null,
       h(
         "div",
         { class: "btn-row" },
         h("button", {
           class: "big-btn" + (defeated ? "" : " primary"),
           type: "button",
-          html: t(defeated ? "result.again" : "battle.chase", g),
+          html: isMore
+            ? t("quest.moreNext", g)
+            : t(defeated ? "result.again" : "battle.chase", g),
           onClick: again,
         }),
         h("button", {

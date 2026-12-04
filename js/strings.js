@@ -195,23 +195,28 @@ export const STRINGS = {
     "なかまが 全員 そろった!",
   ),
   "quest.progress": S("クエスト {done} / 3"),
+  "quest.more": S("つづき"),
+  "quest.moreLeft": S(
+    "ひかりの かけら あと {n}かい もらえる",
+    "光の かけら あと {n}回 もらえる",
+  ),
+  "quest.moreFree": S(
+    "かけらは また あした。もっと つよく なろう",
+    "かけらは また 明日。もっと 強く なろう",
+  ),
+  "quest.moreCount": S("きょうの つづき {n}かい", "今日の つづき {n}回"),
+  "quest.moreNext": S("つづきを やる"),
   "quest.shardGet": S(
     "ひかりの かけらを 1こ てに いれた!",
     "光の かけらを 1こ 手に 入れた!",
   ),
-  "quest.companionGet": S(
-    "あたらしい なかまが きた!",
-    "新しい なかまが 来た!",
-  ),
+  "quest.companionGet": S("あたらしい なかまが きた!", "新しい なかまが 来た!"),
 
   "battle.combo": S("{n}れんぞく!"),
   "battle.win": S("やっつけた!"),
   "battle.away": S("にげられた…"),
   "battle.chase": S("もう いちど おいかける", "もう 一度 おいかける"),
-  "battle.gateWin": S(
-    "かんもんに はたを たてた!",
-    "かん門に はたを 立てた!",
-  ),
+  "battle.gateWin": S("かんもんに はたを たてた!", "かん門に はたを 立てた!"),
   "battle.gateNeed": S(
     "10もん ちゅう 9もんで はたが たつ",
     "10問中 9問で はたが 立つ",
@@ -226,7 +231,10 @@ export const STRINGS = {
 
   "map.gate": S("{g}ねんせいの かんもん", "{g}年生の かん門"),
   "map.start": S("はじめる（10もん）", "はじめる（10問）"),
-  "map.gateStart": S("ぬしに ちょうせん（10もん）", "ぬしに ちょうせん（10問）"),
+  "map.gateStart": S(
+    "ぬしに ちょうせん（10もん）",
+    "ぬしに ちょうせん（10問）",
+  ),
   "map.gateDone": S("{date}に はたを たてた", "{date}に はたを 立てた"),
   "map.here": S("いま ここ", "今 ここ"),
   "map.top": S("ちょうじょう", "ちょう上"),

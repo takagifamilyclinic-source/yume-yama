@@ -6,7 +6,13 @@ import { page } from "./common.js";
 import { gearButton } from "./gear.js";
 import { levelOf, LEVEL_PER_GRADE } from "../level.js";
 import { rollDaily, gradeDue } from "../state.js";
-import { streakView, companionView } from "../daily.js";
+import {
+  streakView,
+  companionView,
+  pickMore,
+  MORE_REWARDS,
+  MORE_SIZE,
+} from "../daily.js";
 import { nextGoldDate } from "../badge.js";
 import { chestPic, shardPic, nakamaPic } from "./pic.js";
 import { placementTargets } from "../placement.js";
@@ -48,6 +54,40 @@ function questCard(ctx, q) {
   );
 }
 
+// 宝箱のあと：何回でもできる「つづき」
+function moreCard(ctx) {
+  const p = ctx.profile();
+  const g = p.grade;
+  const done = p.daily.more ?? 0;
+  const unit = pickMore(p, ctx.today(), done);
+  if (!unit) return null;
+  const left = Math.max(0, MORE_REWARDS - done);
+  return h(
+    "button",
+    {
+      class: "quest-card quest-more",
+      type: "button",
+      onClick: () =>
+        ctx.go("play", { unitId: unit.id, quest: "more", n: MORE_SIZE }),
+    },
+    h("span", { class: "quest-no", text: "+" }),
+    h(
+      "span",
+      { class: "quest-body" },
+      h("span", { class: "quest-kind", html: t("quest.more", g) }),
+      h("span", { class: "quest-unit", text: unitLabel(unit, g) }),
+      h("span", {
+        class: "quest-note",
+        html:
+          left > 0
+            ? t("quest.moreLeft", g, { n: left })
+            : t("quest.moreFree", g),
+      }),
+    ),
+    h("span", { class: "quest-n", html: t("quest.n", g, { n: MORE_SIZE }) }),
+  );
+}
+
 function questSection(ctx) {
   const p = ctx.profile();
   const g = p.grade;
@@ -58,7 +98,11 @@ function questSection(ctx) {
     "section",
     { class: "quests" },
     gradeDue(p, ctx.today())
-      ? h("p", { class: "grade-note", role: "status", html: t("home.gradeAsk", g) })
+      ? h("p", {
+          class: "grade-note",
+          role: "status",
+          html: t("home.gradeAsk", g),
+        })
       : null,
     h(
       "div",
@@ -79,6 +123,7 @@ function questSection(ctx) {
         : null,
     ),
     p.daily.quests.map((q) => questCard(ctx, q)),
+    p.daily.chest ? moreCard(ctx) : null,
     h(
       "div",
       { class: "chest-row" + (p.daily.chest ? " is-open" : "") },
@@ -140,7 +185,11 @@ export function mount(el, ctx) {
         h(
           "div",
           { class: "home-stage" },
-          h("img", { class: "backdrop", alt: "", src: "./assets/bg-home.webp" }),
+          h("img", {
+            class: "backdrop",
+            alt: "",
+            src: "./assets/bg-home.webp",
+          }),
           heroEl(p.id, p.costume, 132),
           p.companion
             ? h(

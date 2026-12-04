@@ -1083,8 +1083,14 @@ h3 {
 }
 
 /* 小数点つきのキーパッド：最後の行は「けす」と「こたえる」を広く */
-.pad-keys.has-dot .pad-enter { grid-column: 1 / -1; }
-.question.is-long { font-size: clamp(1.15rem, 3.4vw, 1.6rem); line-height: 1.7; text-align: left; }
+.pad-keys.has-dot .pad-enter {
+  grid-column: 1 / -1;
+}
+.question.is-long {
+  font-size: clamp(1.15rem, 3.4vw, 1.6rem);
+  line-height: 1.7;
+  text-align: left;
+}
 
 /* ================= ゲームらしい 見た目（厚みのある ボタン・絵） ================= */
 body {
@@ -1576,6 +1582,11 @@ img.backdrop {
 .quest-main {
   background: linear-gradient(#fff6df, #ffe9b0);
 }
+/* 宝箱のあとの「つづき」 */
+.quest-more {
+  background: linear-gradient(#eef7ff, #d4ebff);
+  border-style: dashed;
+}
 
 .quest-card.is-done {
   background: #e8f3e3;
@@ -1792,35 +1803,60 @@ img.backdrop {
 }
 
 @keyframes hero-attack {
-  40% { transform: translateX(46px) rotate(6deg); }
+  40% {
+    transform: translateX(46px) rotate(6deg);
+  }
 }
 
 @keyframes enemy-attack {
-  40% { transform: translateX(-40px) rotate(-6deg); }
+  40% {
+    transform: translateX(-40px) rotate(-6deg);
+  }
 }
 
 @keyframes got-hit {
-  20% { transform: translateX(10px); filter: brightness(2.2); }
-  50% { transform: translateX(-8px); }
-  80% { transform: translateX(4px); }
+  20% {
+    transform: translateX(10px);
+    filter: brightness(2.2);
+  }
+  50% {
+    transform: translateX(-8px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
 }
 
 @keyframes got-hit-soft {
-  30% { transform: translateX(-6px); }
-  60% { transform: translateX(4px); }
+  30% {
+    transform: translateX(-6px);
+  }
+  60% {
+    transform: translateX(4px);
+  }
 }
 
 @keyframes combo-pop {
-  0% { transform: translateX(-50%) scale(0.5); }
-  60% { transform: translateX(-50%) scale(1.25); }
+  0% {
+    transform: translateX(-50%) scale(0.5);
+  }
+  60% {
+    transform: translateX(-50%) scale(1.25);
+  }
 }
 
 @keyframes enemy-down {
-  to { transform: translateY(18px) rotate(70deg) scale(0.5); opacity: 0; }
+  to {
+    transform: translateY(18px) rotate(70deg) scale(0.5);
+    opacity: 0;
+  }
 }
 
 @keyframes enemy-away {
-  to { transform: translateX(160px); opacity: 0; }
+  to {
+    transform: translateX(160px);
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2014,7 +2050,9 @@ img.backdrop {
   border: 4px solid var(--wood);
   border-radius: var(--radius);
   background: var(--paper);
-  box-shadow: 0 8px 0 var(--wood-dark), 0 14px 30px rgb(0 0 0 / 0.35);
+  box-shadow:
+    0 8px 0 var(--wood-dark),
+    0 14px 30px rgb(0 0 0 / 0.35);
 }
 
 .map-sheet[hidden] {
@@ -2191,25 +2229,63 @@ img.backdrop {
   }
 }
 @keyframes idle-step {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
 }
 @keyframes idle-hop {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-7px); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
 }
 @keyframes idle-squash {
-  0%, 100% { transform: scale(1, 1); }
-  50% { transform: scale(1.05, 0.94); }
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.05, 0.94);
+  }
 }
 /* やられたとき：昔のゲームのように、点めつしながら左右にゆれる */
 @keyframes got-hit-blink {
-  0% { transform: translateX(10px); opacity: 0.2; filter: brightness(2.4); }
-  17% { transform: translateX(-8px); opacity: 1; filter: none; }
-  34% { transform: translateX(8px); opacity: 0.2; filter: brightness(2.4); }
-  51% { transform: translateX(-5px); opacity: 1; filter: none; }
-  68% { transform: translateX(3px); opacity: 0.2; }
-  85%, 100% { transform: none; opacity: 1; }
+  0% {
+    transform: translateX(10px);
+    opacity: 0.2;
+    filter: brightness(2.4);
+  }
+  17% {
+    transform: translateX(-8px);
+    opacity: 1;
+    filter: none;
+  }
+  34% {
+    transform: translateX(8px);
+    opacity: 0.2;
+    filter: brightness(2.4);
+  }
+  51% {
+    transform: translateX(-5px);
+    opacity: 1;
+    filter: none;
+  }
+  68% {
+    transform: translateX(3px);
+    opacity: 0.2;
+  }
+  85%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
 }
 
 /* ---- こうげきの見た目（星がとぶ・はじける・数字がとぶ） */
@@ -2261,30 +2337,79 @@ img.backdrop {
   }
 }
 @keyframes fx-bolt {
-  0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
-  100% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(360deg); }
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(var(--dx), var(--dy)) rotate(360deg);
+  }
 }
 @keyframes fx-burst {
-  0% { opacity: 1; transform: scale(0.4) rotate(0deg); }
-  33% { opacity: 1; transform: scale(0.8) rotate(22deg); }
-  66% { opacity: 1; transform: scale(1.1) rotate(0deg); }
-  100% { opacity: 0; transform: scale(1.2); }
+  0% {
+    opacity: 1;
+    transform: scale(0.4) rotate(0deg);
+  }
+  33% {
+    opacity: 1;
+    transform: scale(0.8) rotate(22deg);
+  }
+  66% {
+    opacity: 1;
+    transform: scale(1.1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
 }
 @keyframes fx-dmg {
-  0% { opacity: 1; transform: translateY(0); }
-  70% { opacity: 1; transform: translateY(-34px); }
-  100% { opacity: 0; transform: translateY(-40px); }
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-34px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-40px);
+  }
 }
 @keyframes fx-crit {
-  0% { opacity: 1; transform: scale(0.6); }
-  12% { opacity: 1; transform: scale(1.25); }
-  24%, 85% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; }
+  0% {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  24%,
+  85% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
 }
 @keyframes stage-shake {
-  0% { transform: translate(5px, -3px); }
-  25% { transform: translate(-5px, 3px); }
-  50% { transform: translate(4px, 2px); }
-  75% { transform: translate(-3px, -2px); }
-  100% { transform: none; }
+  0% {
+    transform: translate(5px, -3px);
+  }
+  25% {
+    transform: translate(-5px, 3px);
+  }
+  50% {
+    transform: translate(4px, 2px);
+  }
+  75% {
+    transform: translate(-3px, -2px);
+  }
+  100% {
+    transform: none;
+  }
 }

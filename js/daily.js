@@ -64,8 +64,7 @@ function mainFor(profile, subject, cands) {
     first((x) => badge(x) === "bronze") ??
     first((x) => badge(x) === "weak") ??
     first(
-      (x) =>
-        ["none", "tried"].includes(badge(x)) && x.grade >= profile.grade,
+      (x) => ["none", "tried"].includes(badge(x)) && x.grade >= profile.grade,
     );
   return u ? { unit: u, steppedBack: false } : null;
 }
@@ -97,7 +96,8 @@ export function pickQuests(profile, todayStr, units = UNITS) {
     return d && d <= todayStr;
   });
   if (ready) main = { unit: ready, steppedBack: false };
-  main ??= mainFor(profile, pref, cands) ?? mainFor(profile, other(pref), cands);
+  main ??=
+    mainFor(profile, pref, cands) ?? mainFor(profile, other(pref), cands);
   if (!main) {
     // 進める単元が無い（全部 金・待っている銀だけ）：今の学年から日がわりで
     const pool = cands.filter((u) => u.subject === pref);
@@ -108,12 +108,17 @@ export function pickQuests(profile, todayStr, units = UNITS) {
   const used = new Set([main.unit.id]);
 
   const fallback = (subject) =>
-    mainFor(profile, subject, cands.filter((u) => !used.has(u.id)))?.unit ??
+    mainFor(
+      profile,
+      subject,
+      cands.filter((u) => !used.has(u.id)),
+    )?.unit ??
     cands.find((u) => u.subject === subject && !used.has(u.id)) ??
     main.unit;
 
   // じゅんび
-  const warm = strongUnit(profile, cands, null, day, used) ?? fallback(mainSubject);
+  const warm =
+    strongUnit(profile, cands, null, day, used) ?? fallback(mainSubject);
   used.add(warm.id);
 
   // おまけ（反対の教科）
@@ -131,6 +136,38 @@ export function pickQuests(profile, todayStr, units = UNITS) {
     mainSubject,
     steppedBack: main.steppedBack,
   };
+}
+
+// 宝箱のあとの「つづき」。何回でもできる。かけらは1日 MORE_REWARDS 回まで。
+export const MORE_SIZE = 10;
+export const MORE_REWARDS = 3;
+
+// つづきで出す単元。round=今日なん回目か（0から）。本番の教科から1回ごとに入れかえ、
+// にがて → まだの単元（今の学年から先）→ どう → 得意 の順で、前へ進む単元を選ぶ。
+export function pickMore(profile, todayStr, round = 0, units = UNITS) {
+  const cands = units.filter(
+    (u) => u.available && u.grade <= profile.grade + 1,
+  );
+  if (!cands.length) return null;
+  const day = dayNumber(todayStr);
+  const start = profile.daily?.mainSubject ?? SUBJECTS[0];
+  const subject = round % 2 === 0 ? start : other(start);
+  const badge = (u) => badgeOf(profile.units[u.id]).badge;
+  const pick = (sub) => {
+    const mine = cands.filter((u) => u.subject === sub);
+    const u =
+      mine.find((x) => badge(x) === "weak") ??
+      mine.find(
+        (x) => ["none", "tried"].includes(badge(x)) && x.grade >= profile.grade,
+      ) ??
+      mine.find((x) => badge(x) === "bronze") ??
+      strongUnit(profile, cands, sub, day + round, new Set());
+    if (!u) return null;
+    return stepBackTarget(profile, u, cands)?.unit ?? u;
+  };
+  return (
+    pick(subject) ?? pick(other(subject)) ?? cands[(day + round) % cands.length]
+  );
 }
 
 // クエストを1つ終えた日を数える
@@ -158,7 +195,8 @@ export function streakAfter(streak, dayStr) {
 
 // 今日の時点で、まだつづいているか
 export function streakView(streak, todayStr) {
-  if (!streak?.last) return { count: 0, tickets: streak?.tickets ?? 0, best: streak?.best ?? 0 };
+  if (!streak?.last)
+    return { count: 0, tickets: streak?.tickets ?? 0, best: streak?.best ?? 0 };
   const missed = Math.max(0, dayNumber(todayStr) - dayNumber(streak.last) - 1);
   const alive = missed <= streak.tickets;
   return {

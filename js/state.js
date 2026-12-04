@@ -9,6 +9,7 @@ import {
   MAX_SHARDS,
   MAX_TICKETS,
   QUEST_SIZES,
+  MORE_REWARDS,
 } from "./daily.js";
 
 export const STORAGE_KEY = "yume-yama-v1";
@@ -42,7 +43,14 @@ function defaultProfile(id, name, grade, showYama) {
 }
 
 function emptyDaily(mainSubject = null) {
-  return { date: null, quests: [], mainSubject, chest: false, back: false };
+  return {
+    date: null,
+    quests: [],
+    mainSubject,
+    chest: false,
+    back: false,
+    more: 0,
+  };
 }
 
 export function defaultState() {
@@ -72,7 +80,9 @@ export function isRealDate(s) {
   const [y, m, d] = s.split("-").map(Number);
   const t = new Date(Date.UTC(y, m - 1, d, 12));
   return (
-    t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d
+    t.getUTCFullYear() === y &&
+    t.getUTCMonth() === m - 1 &&
+    t.getUTCDate() === d
   );
 }
 
@@ -129,6 +139,7 @@ function gameFields(rp) {
       mainSubject,
       chest: rd.chest === true,
       back: rd.back === true,
+      more: rd.chest === true ? nat(rd.more, 1000) : 0,
     };
   const companion =
     typeof rp.companion === "string" &&
@@ -137,7 +148,9 @@ function gameFields(rp) {
       ? rp.companion
       : null;
   const gradeYear =
-    Number.isInteger(rp.gradeYear) && rp.gradeYear >= 2000 && rp.gradeYear <= 2200
+    Number.isInteger(rp.gradeYear) &&
+    rp.gradeYear >= 2000 &&
+    rp.gradeYear <= 2200
       ? rp.gradeYear
       : null;
   return { daily, streak, shards, companion, gates, gradeYear };
@@ -159,7 +172,22 @@ export function rollDaily(state, profileId, todayStr) {
       mainSubject: r.mainSubject,
       chest: false,
       back: r.steppedBack,
+      more: 0,
     };
+  });
+}
+
+// 宝箱のあとの「つづき」を1回終えた。1日 MORE_REWARDS 回までかけら1こ。
+// 宝箱が開く前・日付がちがう日の記録は数えない。
+export function completeMore(state, profileId, todayStr) {
+  const cur = state.profiles.find((p) => p.id === profileId);
+  if (!cur) throw new Error(`unknown profile: ${profileId}`);
+  if (!isRealDate(todayStr)) throw new Error("日付が不正");
+  if (!cur.daily.chest || cur.daily.date !== todayStr) return state;
+  return withProfile(state, profileId, (p) => {
+    p.daily.more = (p.daily.more ?? 0) + 1;
+    if (p.daily.more <= MORE_REWARDS)
+      p.shards = Math.min(MAX_SHARDS, p.shards + 1);
   });
 }
 
@@ -191,7 +219,8 @@ export function setGate(state, profileId, key, todayStr) {
 
 // 保存されていた「外の結果」の形を確かめる（おかしいものは読み込まない）
 function validStoredMeasure(m) {
-  if (!isObj(m) || typeof m.id !== "string" || !isRealDate(m.date)) return false;
+  if (!isObj(m) || typeof m.id !== "string" || !isRealDate(m.date))
+    return false;
   if (m.kind === "moshi") {
     if (typeof m.name !== "string" || !m.name) return false;
     const hasDev = m.dev !== undefined;
@@ -199,7 +228,10 @@ function validStoredMeasure(m) {
     if (!hasDev && !hasRank) return false;
     if (hasDev && !(Number.isFinite(m.dev) && m.dev >= 20 && m.dev <= 80))
       return false;
-    if (hasRank && !(isInt(m.rank) && isInt(m.n) && m.rank >= 1 && m.rank <= m.n))
+    if (
+      hasRank &&
+      !(isInt(m.rank) && isInt(m.n) && m.rank >= 1 && m.rank <= m.n)
+    )
       return false;
     return true;
   }
