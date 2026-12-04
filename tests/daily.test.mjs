@@ -70,19 +70,33 @@ test("じゅんびは銀以上・しゅうとくずみから。ほんばんと�
   assert.notEqual(slot(r, "warm").unitId, slot(r, "main").unitId);
 });
 
-test("2回つづけて5割未満なら、次は1つ前の単元。そこで7割を取れば元にもどる", () => {
+test("2回つづけて5割未満なら、次は1つ前の単元。そこで8割を取れば、次は元の単元", () => {
   let s = defaultState();
   const units = unitsOf(3, "math").filter((u) => u.available);
   const [prev, hard] = [units[0], units[1]];
   s = recordTry(s, "p1", hard.id, 4, 10, "2026-12-01");
   s = recordTry(s, "p1", hard.id, 3, 10, "2026-12-01");
   assert.equal(slot(pickQuests(prof(s), "2026-12-02"), "main").unitId, prev.id);
-  s = recordTry(s, "p1", prev.id, 8, 10, "2026-12-02");
-  const p = prof(s);
-  p.daily = { date: "2026-12-02", quests: [], mainSubject: "kanji", chest: false };
-  // prev は銅になったので次は銅が先に出るが、hard に「もどる」あつかいは外れている
-  const r = pickQuests(p, "2026-12-03");
+  const nextMain = (st, day) => {
+    const p = prof(st);
+    p.daily = { date: "2026-12-02", quests: [], mainSubject: "kanji", chest: false };
+    return pickQuests(p, day);
+  };
+  // 7割ではまだ もどったまま
+  const s7 = recordTry(s, "p1", prev.id, 7, 10, "2026-12-02");
+  assert.equal(slot(nextMain(s7, "2026-12-03"), "main").unitId, prev.id);
+  assert.equal(nextMain(s7, "2026-12-03").steppedBack, true);
+  // 8割なら、銅になった prev より先に、元の単元が出る
+  const s8 = recordTry(s, "p1", prev.id, 8, 10, "2026-12-02");
+  const r = nextMain(s8, "2026-12-03");
+  assert.equal(slot(r, "main").unitId, hard.id);
   assert.equal(r.steppedBack, false);
+  // 元の単元でまた5割未満なら、もう一度もどる
+  const again = recordTry(s8, "p1", hard.id, 2, 10, "2026-12-03");
+  assert.equal(slot(nextMain(again, "2026-12-04"), "main").unitId, prev.id);
+  // 元の単元で5割以上なら、ふつうの順番にもどる（銅の prev が先）
+  const ok = recordTry(s8, "p1", hard.id, 6, 10, "2026-12-03");
+  assert.equal(nextMain(ok, "2026-12-04").steppedBack, false);
 });
 
 test("教科の最初の単元では、もどらず同じ単元のまま", () => {

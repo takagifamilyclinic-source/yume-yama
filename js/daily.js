@@ -1,10 +1,12 @@
 // きょうのクエスト・れんぞく日数・なかま（純粋）。
 // バッジとレベルの計算には何も足さない。ここで決めるのは「今日なにを出すか」だけ。
 import { UNITS } from "./units.js";
-import { badgeOf, nextGoldDate, addDays, BRONZE_RATE } from "./badge.js";
+import { badgeOf, nextGoldDate, addDays } from "./badge.js";
 
 export const QUEST_SIZES = { warm: 5, main: 10, extra: 5 };
 export const STEP_BACK_RATE = 0.5;
+// もどった先でこの割合を取れたら、次は元の単元
+export const STEP_RETURN_RATE = 0.8;
 export const TICKET_EVERY = 7;
 export const MAX_TICKETS = 2;
 export const COMPANION_COSTS = [3, 5, 7, 10, 14, 18, 23, 28];
@@ -29,7 +31,8 @@ function struggling(rec) {
   return ts.slice(-2).every((t) => rate(t) < STEP_BACK_RATE);
 }
 
-// 「一歩もどる」先。もどらなくてよいときは null。
+// つまずいている単元について、今日出す単元を決める。
+// もどった先で8割を取るまでは1つ前の単元、取れたら元の単元。つまずいていなければ null。
 function stepBackTarget(profile, unit, units) {
   const rec = profile.units[unit.id];
   if (!struggling(rec)) return null;
@@ -40,9 +43,11 @@ function stepBackTarget(profile, unit, units) {
   if (!prev) return null;
   const lastDay = fullTries(rec).at(-1).d;
   const cleared = fullTries(profile.units[prev.id]).some(
-    (t) => t.d > lastDay && rate(t) >= BRONZE_RATE,
+    (t) => t.d > lastDay && rate(t) >= STEP_RETURN_RATE,
   );
-  return cleared ? null : prev;
+  return cleared
+    ? { unit, steppedBack: false }
+    : { unit: prev, steppedBack: true };
 }
 
 function mainFor(profile, subject, cands) {
@@ -52,7 +57,7 @@ function mainFor(profile, subject, cands) {
     const b = badge(u);
     if (b !== "weak" && b !== "bronze") continue;
     const back = stepBackTarget(profile, u, cands);
-    if (back) return { unit: back, steppedBack: true };
+    if (back) return back;
   }
   const first = (test) => mine.find(test);
   const u =
