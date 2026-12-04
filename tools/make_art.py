@@ -90,6 +90,16 @@ def split_sheet(file, names, hgt, pockets=True, prefix=""):
             if x - start > 40:
                 runs.append((start, x))
             start = None
+    # くっついて1つに見えたものは、いちばん幅の広いかたまりを、中ほどのいちばん細い所で切る
+    import numpy as np
+    thick = (np.asarray(alpha) > 0).sum(axis=0)
+    while len(runs) < len(names):
+        i = max(range(len(runs)), key=lambda k: runs[k][1] - runs[k][0])
+        a0, b0 = runs[i]
+        q = (b0 - a0) // 4
+        cut = a0 + q + int(np.argmin(thick[a0 + q:b0 - q]))
+        runs[i:i + 1] = [(a0, cut), (cut, b0)]
+        print("  くっつきを切った:", file, cut)
     assert len(runs) == len(names), (file, runs)
     for name, (a, b) in zip(names, runs):
         im = fit_h(trim(sheet.crop((a, 0, b, sheet.height))), hgt)

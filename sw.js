@@ -1,6 +1,6 @@
 // キャッシュ優先の Service Worker。JS・データ・CSS を変えたら CACHE の版を上げる。
 // ASSETS は tests/sw-assets.test.mjs が「全ファイルが載っているか」を確かめる。
-const CACHE = "yume-yama-v0.4.4";
+const CACHE = "yume-yama-v0.5.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -47,10 +47,26 @@ const ASSETS = [
   "./data/kanji/g6.js",
   "./assets/bg-home.webp",
   "./assets/bg-yama.webp",
+  "./assets/boss-g1.webp",
+  "./assets/boss-g2.webp",
+  "./assets/boss-g3.webp",
+  "./assets/boss-g4.webp",
+  "./assets/boss-g5.webp",
+  "./assets/boss-g6.webp",
+  "./assets/chest-closed.webp",
+  "./assets/chest-open.webp",
   "./assets/enemy-g1-kanji.webp",
   "./assets/enemy-g1-math.webp",
   "./assets/enemy-g2-kanji.webp",
   "./assets/enemy-g2-math.webp",
+  "./assets/enemy-g3-kanji.webp",
+  "./assets/enemy-g3-math.webp",
+  "./assets/enemy-g4-kanji.webp",
+  "./assets/enemy-g4-math.webp",
+  "./assets/enemy-g5-kanji.webp",
+  "./assets/enemy-g5-math.webp",
+  "./assets/enemy-g6-kanji.webp",
+  "./assets/enemy-g6-math.webp",
   "./assets/hero-p1-1.webp",
   "./assets/hero-p1-2.webp",
   "./assets/hero-p1-3.webp",
@@ -65,6 +81,15 @@ const ASSETS = [
   "./assets/medal-gold.webp",
   "./assets/medal-mastered.webp",
   "./assets/medal-silver.webp",
+  "./assets/nakama-1.webp",
+  "./assets/nakama-2.webp",
+  "./assets/nakama-3.webp",
+  "./assets/nakama-4.webp",
+  "./assets/nakama-5.webp",
+  "./assets/nakama-6.webp",
+  "./assets/nakama-7.webp",
+  "./assets/nakama-8.webp",
+  "./assets/shard.webp",
 ];
 
 self.addEventListener("install", (event) => {
