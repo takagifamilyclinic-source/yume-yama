@@ -3,7 +3,7 @@
 import { h } from "./dom.js";
 import { t } from "../strings.js";
 import { heroEl } from "./hero.js";
-import { enemyPic } from "./pic.js";
+import { enemyPic, nakamaPic } from "./pic.js";
 import { sfx } from "./sfx.js";
 
 function replay(el, cls) {
@@ -14,7 +14,15 @@ function replay(el, cls) {
 
 export function battleStage(profile, { grade, subject, boss, total }) {
   const g = profile.grade;
-  const hero = h("div", { class: "battle-hero" }, heroEl(profile.id, profile.costume, 84));
+  const hero = h(
+    "div",
+    { class: "battle-hero" },
+    heroEl(profile.id, profile.costume, 84),
+    // つれているなかまも、いっしょに立つ
+    profile.companion
+      ? h("div", { class: "battle-nakama" }, nakamaPic(Number(profile.companion.slice(1)), 44))
+      : null,
+  );
   const enemy = h("div", { class: "battle-enemy" + (boss ? " is-boss" : "") }, enemyPic(grade, subject, boss, boss ? 128 : 104));
   const pips = Array.from({ length: total }, () => h("span", { class: "hp-pip" }));
   const hp = h("div", { class: "hp", role: "img", "aria-label": `${t("battle.enemy", g)} ${total}` }, pips);
