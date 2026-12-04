@@ -16,7 +16,7 @@ import {
 import { nextGoldDate } from "../badge.js";
 import { chestPic, shardPic, nakamaPic } from "./pic.js";
 import { placementTargets } from "../placement.js";
-import { unitById, SUBJECTS } from "../units.js";
+import { unitById, unitsOf, GRADES, subjectsFor } from "../units.js";
 
 const SLOT_NO = { warm: "1", main: "2", extra: "3" };
 
@@ -170,8 +170,11 @@ export function mount(el, ctx) {
   const p = ctx.profile();
   const g = p.grade;
   const lv = levelOf(p.units, p.levelFloor);
-  // 棒の満タンは「今の学年の次の学年まで」
-  const barMax = Math.min(6, g + 1) * LEVEL_PER_GRADE;
+  // 棒の満タンは「今の学年の次の学年まで」（理科・社会は 3年からの 学年の数で）
+  const barMaxOf = (sub) =>
+    GRADES.filter(
+      (gr) => gr <= Math.min(6, g + 1) && unitsOf(gr, sub).some((u) => u.available),
+    ).length * LEVEL_PER_GRADE;
   const hasPlacement = placementTargets(p).length > 0;
 
   el.append(
@@ -209,8 +212,9 @@ export function mount(el, ctx) {
             h("span", { class: "level-label", html: t("home.level", g) }),
             h("span", { class: "level-num", text: String(lv.level) }),
           ),
-          SUBJECTS.map((sub) =>
-            h(
+          subjectsFor(g).map((sub) => {
+            const barMax = barMaxOf(sub) || 1;
+            return h(
               "div",
               { class: "bar-row" },
               h("span", { class: "bar-label", html: t(`subject.${sub}`, g) }),
@@ -219,16 +223,16 @@ export function mount(el, ctx) {
                 {
                   class: "bar",
                   role: "img",
-                  "aria-label": `${lv.bySubject[sub]} / ${barMax}`,
+                  "aria-label": `${lv.bySubject[sub] ?? 0} / ${barMax}`,
                 },
                 h("span", {
                   class: `bar-fill bar-${sub}`,
-                  style: `width:${Math.min(100, (lv.bySubject[sub] / barMax) * 100)}%`,
+                  style: `width:${Math.min(100, ((lv.bySubject[sub] ?? 0) / barMax) * 100)}%`,
                 }),
               ),
-              h("span", { class: "bar-num", text: String(lv.bySubject[sub]) }),
-            ),
-          ),
+              h("span", { class: "bar-num", text: String(lv.bySubject[sub] ?? 0) }),
+            );
+          }),
         ),
       ),
       hasPlacement

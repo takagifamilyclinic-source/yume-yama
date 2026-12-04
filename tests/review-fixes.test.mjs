@@ -201,6 +201,10 @@ test("公開するファイルに、住んでいる地域が分かる言葉が�
     ...walk("css"),
     "data/goals.js",
     "data/units-math.js",
+    "data/rika-g3.js",
+    "data/rika-g4.js",
+    "data/shakai-g3.js",
+    "data/shakai-g4.js",
   ];
   for (const f of files) {
     const text = readFileSync(join(root, f), "utf8");

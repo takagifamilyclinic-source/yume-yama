@@ -32,7 +32,10 @@ test("初日のほんばんは算数の手つかずの単元、おまけは漢�
   assert.equal(main.subject, "math");
   assert.equal(main.grade, 3);
   assert.equal(r.mainSubject, "math");
-  assert.equal(unitById(slot(r, "extra").unitId).subject, "kanji");
+  // おまけは 反対の教科か 理科・社会（日がわり）
+  assert.ok(
+    ["kanji", "rika", "shakai"].includes(unitById(slot(r, "extra").unitId).subject),
+  );
 });
 
 test("ほんばんの教科は日がわり", () => {
@@ -40,7 +43,7 @@ test("ほんばんの教科は日がわり", () => {
   p.daily = { date: "2026-12-03", quests: [], mainSubject: "math", chest: false };
   const r = pickQuests(p, "2026-12-04");
   assert.equal(r.mainSubject, "kanji");
-  assert.equal(unitById(slot(r, "extra").unitId).subject, "math");
+  assert.notEqual(unitById(slot(r, "extra").unitId).subject, "kanji");
 });
 
 test("今日 金にできる銀は、教科を問わず最優先", () => {

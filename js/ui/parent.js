@@ -26,7 +26,7 @@ import { badgeOf } from "../badge.js";
 import { levelOf } from "../level.js";
 import { UNI_CATEGORIES, JOBS, COHORT } from "../../data/goals.js";
 
-const SUBJECT_NAME = { math: "算数", kanji: "漢字" };
+const SUBJECT_NAME = { math: "算数", kanji: "漢字", rika: "理科", shakai: "社会" };
 const MAX_WRONG = 3;
 const LOCK_MS = 30000;
 let lockedUntil = 0;

@@ -277,7 +277,12 @@ export function mount(el, ctx, params = {}) {
 
   function choicePad(q) {
     let locked = false;
-    const box = h("div", { class: "choices" });
+    // 理科・社会の長い答えは 1れつで、文字を 小さめに
+    const longest = Math.max(...q.choices.map((c) => String(c).length));
+    const box = h("div", {
+      class:
+        "choices" + (longest > 12 ? " is-wide" : longest > 5 ? " is-mid" : ""),
+    });
     for (const c of q.choices) {
       const b = h("button", {
         class: "choice",

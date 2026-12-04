@@ -28,6 +28,28 @@ export function buildUnitSession(unitId, count = 10, rng = Math.random) {
     });
   }
 
+  // 理科・社会：問題集から、なるべく同じ問題が重ならないように
+  if (unit.items) {
+    const order = shuffle(
+      rng,
+      unit.items.map((_, i) => i),
+    );
+    return Array.from({ length: count }, (_, i) => {
+      const idx = order[i % order.length];
+      const it = unit.items[idx];
+      return {
+        unitId,
+        kind: "choice",
+        form: "quiz",
+        target: `${unitId}#${idx}`,
+        text: it.text,
+        choices: shuffle(rng, [it.answer, ...it.wrong]),
+        answer: it.answer,
+        explanation: it.explanation,
+      };
+    });
+  }
+
   const pool = KANJI_BY_GRADE[unit.grade];
   const inUnit = new Set(unit.kanji);
   const targets = pool.filter((k) => inUnit.has(k.kanji));
@@ -39,7 +61,12 @@ export function buildUnitSession(unitId, count = 10, rng = Math.random) {
 }
 
 // 関門：その学年・教科の遊べる単元から、なるべくばらけるように混ぜる
-export function buildGateSession(grade, subject, count = 10, rng = Math.random) {
+export function buildGateSession(
+  grade,
+  subject,
+  count = 10,
+  rng = Math.random,
+) {
   const units = shuffle(
     rng,
     unitsOf(grade, subject).filter((u) => u.available),
@@ -53,7 +80,6 @@ export function buildGateSession(grade, subject, count = 10, rng = Math.random) 
 
 // まちがい直し用の1問。算数は同じ単元の別の問題、漢字は同じ字（選択肢の並びだけ変える）。
 export function retryQuestion(q, rng = Math.random) {
-  if (q.target)
-    return { ...q, choices: shuffle(rng, q.choices), retry: true };
+  if (q.target) return { ...q, choices: shuffle(rng, q.choices), retry: true };
   return { ...buildUnitSession(q.unitId, 1, rng)[0], retry: true };
 }

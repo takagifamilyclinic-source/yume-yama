@@ -15,7 +15,7 @@ const recs = (pred, rec = mastered) =>
 test("何もなければ0", () => {
   const l = levelOf({});
   assert.equal(l.level, 0);
-  assert.deepEqual(l.bySubject, { math: 0, kanji: 0 });
+  assert.deepEqual(l.bySubject, { math: 0, kanji: 0, rika: 0, shakai: 0 });
 });
 
 test("1年の解ける単元が全部masteredでLv10", () =>

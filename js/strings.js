@@ -15,6 +15,8 @@ export const STRINGS = {
 
   "subject.math": S("さんすう", "算数"),
   "subject.kanji": S("かんじ", "漢字"),
+  "subject.rika": S("りか", "理科"),
+  "subject.shakai": S("しゃかい", "社会"),
 
   "home.level": S("レベル"),
   "home.next": S("つぎの いっぽ", "次の 一歩"),

@@ -5,7 +5,7 @@ import { t, unitLabel, dateLabel } from "../strings.js";
 import { page, badgeChip } from "./common.js";
 import { needText } from "./play.js";
 import { heroSrc } from "./hero.js";
-import { unitsOf, GRADES, SUBJECTS } from "../units.js";
+import { unitsOf, GRADES, subjectsFor } from "../units.js";
 import { badgeOf } from "../badge.js";
 import { placementTargets } from "../placement.js";
 import { bossName } from "./pic.js";
@@ -86,6 +86,7 @@ export function mount(el, ctx, params = {}) {
     return;
   }
 
+  const SUBJECTS = subjectsFor(g);
   let subject = SUBJECTS.includes(params.subject) ? params.subject : SUBJECTS[0];
   const tabs = h("div", { class: "tabs", role: "tablist" });
   const body = h("div", { class: "map-wrap" });

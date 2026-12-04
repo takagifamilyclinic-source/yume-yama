@@ -1,5 +1,9 @@
-// 単元の台帳の入口（算数＋漢字）。純粋モジュール。
+// 単元の台帳の入口（算数・漢字・理科・社会）。純粋モジュール。
 import { MATH_UNITS } from "../data/units-math.js";
+import { RIKA_G3 } from "../data/rika-g3.js";
+import { RIKA_G4 } from "../data/rika-g4.js";
+import { SHAKAI_G3 } from "../data/shakai-g3.js";
+import { SHAKAI_G4 } from "../data/shakai-g4.js";
 import { KANJI_G1 } from "../data/kanji/g1.js";
 import { KANJI_G2 } from "../data/kanji/g2.js";
 import { KANJI_G3 } from "../data/kanji/g3.js";
@@ -40,7 +44,37 @@ function kanjiUnits() {
   return out;
 }
 
-export const UNITS = [...MATH_UNITS, ...kanjiUnits()].map((u, i) => ({
+// 理科・社会：手で作った4択の問題集（3・4年）。1問＝[もんだい, こたえ, [ちがう答え3つ], かいせつ]
+const QUIZ_SETS = [
+  ["rika", 3, RIKA_G3],
+  ["rika", 4, RIKA_G4],
+  ["shakai", 3, SHAKAI_G3],
+  ["shakai", 4, SHAKAI_G4],
+];
+
+function quizUnits() {
+  const out = [];
+  for (const [subject, grade, list] of QUIZ_SETS)
+    for (const u of list)
+      out.push({
+        id: `${subject}-g${grade}-${u.key}`,
+        subject,
+        grade,
+        name: u.name,
+        kana: u.kana,
+        available: true,
+        items: u.items.map(([text, answer, wrong, explanation]) => ({
+          text,
+          answer,
+          wrong,
+          explanation,
+        })),
+        cosCode: null,
+      });
+  return out;
+}
+
+export const UNITS = [...MATH_UNITS, ...kanjiUnits(), ...quizUnits()].map((u, i) => ({
   ...u,
   order: i,
 }));
@@ -55,4 +89,15 @@ export function unitsOf(grade, subject) {
   return UNITS.filter((u) => u.grade === grade && u.subject === subject);
 }
 
-export const SUBJECTS = ["math", "kanji"];
+export const SUBJECTS = ["math", "kanji", "rika", "shakai"];
+// レベル・ほんばん・はじめのチェックの中心になる教科（理科・社会は足し算しない）
+export const CORE_SUBJECTS = ["math", "kanji"];
+// 理科・社会は 3年から（学校と同じ）
+export const SIDE_FROM_GRADE = 3;
+
+// その学年の子に見せる教科
+export function subjectsFor(grade) {
+  return SUBJECTS.filter(
+    (s) => CORE_SUBJECTS.includes(s) || grade >= SIDE_FROM_GRADE,
+  );
+}

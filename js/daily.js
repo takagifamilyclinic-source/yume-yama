@@ -1,6 +1,6 @@
 // きょうのクエスト・れんぞく日数・なかま（純粋）。
 // バッジとレベルの計算には何も足さない。ここで決めるのは「今日なにを出すか」だけ。
-import { UNITS } from "./units.js";
+import { UNITS, SIDE_FROM_GRADE } from "./units.js";
 import { badgeOf, nextGoldDate, addDays } from "./badge.js";
 
 export const QUEST_SIZES = { warm: 5, main: 10, extra: 5 };
@@ -12,8 +12,12 @@ export const MAX_TICKETS = 2;
 export const COMPANION_COSTS = [3, 5, 7, 10, 14, 18, 23, 28];
 export const MAX_SHARDS = COMPANION_COSTS.reduce((a, b) => a + b, 0);
 
+// ほんばんは算数と漢字の1日おき。理科・社会（SIDE）は おまけ と つづき で出す。
 const SUBJECTS = ["math", "kanji"];
+const SIDE = ["rika", "shakai"];
 const other = (s) => (s === "math" ? "kanji" : "math");
+const hasSide = (profile, cands, s) =>
+  profile.grade >= SIDE_FROM_GRADE && cands.some((u) => u.subject === s);
 
 // "YYYY-MM-DD" → 通し日数
 export function dayNumber(dateStr) {
@@ -121,8 +125,12 @@ export function pickQuests(profile, todayStr, units = UNITS) {
     strongUnit(profile, cands, null, day, used) ?? fallback(mainSubject);
   used.add(warm.id);
 
-  // おまけ（反対の教科）
-  const ex = other(mainSubject);
+  // おまけ：反対の教科・理科・社会を日がわりで（理科・社会は3年から）
+  const exList = [
+    other(mainSubject),
+    ...SIDE.filter((s) => hasSide(profile, cands, s)),
+  ];
+  const ex = exList[day % exList.length];
   const extra = strongUnit(profile, cands, ex, day, used) ?? fallback(ex);
 
   const q = (slot, unit) => ({
@@ -151,7 +159,13 @@ export function pickMore(profile, todayStr, round = 0, units = UNITS) {
   if (!cands.length) return null;
   const day = dayNumber(todayStr);
   const start = profile.daily?.mainSubject ?? SUBJECTS[0];
-  const subject = round % 2 === 0 ? start : other(start);
+  // 本番の教科 → 反対の教科 → 理科 → 社会 の じゅんに 1回ずつ
+  const cycle = [
+    start,
+    other(start),
+    ...SIDE.filter((s) => hasSide(profile, cands, s)),
+  ];
+  const subject = cycle[round % cycle.length];
   const badge = (u) => badgeOf(profile.units[u.id]).badge;
   const pick = (sub) => {
     const mine = cands.filter((u) => u.subject === sub);

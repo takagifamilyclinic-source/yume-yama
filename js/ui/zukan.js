@@ -3,7 +3,7 @@ import { h } from "./dom.js";
 import { t, unitLabel } from "../strings.js";
 import { page, badgeChip } from "./common.js";
 import { needText } from "./play.js";
-import { unitsOf, GRADES, SUBJECTS } from "../units.js";
+import { unitsOf, GRADES, subjectsFor } from "../units.js";
 import { badgeOf } from "../badge.js";
 
 const LEGEND = [
@@ -19,7 +19,8 @@ const LEGEND = [
 export function mount(el, ctx, params = {}) {
   const p = ctx.profile();
   const g = p.grade;
-  let subject = params.subject ?? SUBJECTS[0];
+  const SUBJECTS = subjectsFor(g);
+  let subject = SUBJECTS.includes(params.subject) ? params.subject : SUBJECTS[0];
   let selected = null;
 
   const tabs = h("div", { class: "tabs", role: "tablist" });

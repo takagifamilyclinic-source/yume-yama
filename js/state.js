@@ -90,7 +90,7 @@ const isInt = (x) => Number.isInteger(x);
 
 const SLOTS = ["warm", "main", "extra"];
 const SUBJECT_IDS = ["math", "kanji"];
-const GATE_KEY = /^(math|kanji)-[1-6]$/;
+const GATE_KEY = /^(math|kanji|rika|shakai)-[1-6]$/;
 const COMPANION_ID = /^n[1-8]$/;
 const nat = (x, max) =>
   Number.isFinite(x) ? Math.min(max, Math.max(0, Math.floor(x))) : 0;

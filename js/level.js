@@ -1,5 +1,5 @@
 // バッジからレベルと衣装を導く（純粋）。
-import { UNITS } from "./units.js";
+import { UNITS, CORE_SUBJECTS } from "./units.js";
 import { badgeOf } from "./badge.js";
 
 export const POINTS = {
@@ -31,8 +31,14 @@ function rawLevel(records, units) {
   return Math.floor(total + 1e-9);
 }
 
+// レベル（と衣装）は算数・漢字だけで決める。理科・社会を足すと、
+// 手つかずの単元で平均が下がり、今までのレベルが下がって見えてしまうため。
+// 理科・社会の伸びは bySubject（ホームの棒）で見せる。
 export function levelOf(unitRecords = {}, floor = 0, units = UNITS) {
-  const raw = rawLevel(unitRecords, units);
+  const raw = rawLevel(
+    unitRecords,
+    units.filter((u) => CORE_SUBJECTS.includes(u.subject)),
+  );
   const bySubject = {};
   for (const s of new Set(units.map((u) => u.subject)))
     bySubject[s] = rawLevel(

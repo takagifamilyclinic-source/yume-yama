@@ -62,7 +62,7 @@ test("銅を取った単元の次は、その先の単元が出る", () => {
   const sub = prof(s).daily.mainSubject;
   const first = pickMore(prof(s), DAY, 0);
   s = recordTry(s, "p1", first.id, 8, 10, DAY);
-  const next = pickMore(prof(s), DAY, 2);
+  const next = pickMore(prof(s), DAY, 4); // 4教科で 1回り
   assert.equal(next.subject, sub);
   assert.notEqual(next.id, first.id);
   const list = unitsOf(next.grade, sub);

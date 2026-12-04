@@ -10,6 +10,8 @@ import { unitById, unitsOf, GRADES, SUBJECTS } from "../js/units.js";
 test("関門：その学年・教科の遊べる単元から10問。単元はなるべくばらける", () => {
   for (const g of GRADES)
     for (const sub of SUBJECTS) {
+      // 理科・社会は 3・4年だけ
+      if (!unitsOf(g, sub).some((u) => u.available)) continue;
       const qs = buildGateSession(g, sub);
       assert.equal(qs.length, 10);
       const avail = unitsOf(g, sub).filter((u) => u.available);
