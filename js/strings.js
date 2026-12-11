@@ -28,6 +28,12 @@ export const STRINGS = {
   "home.fresh": S("{unit} に ちょうせん"),
   "home.placement": S("はじめの チェックを しよう"),
   "home.switch": S("ひとを かえる", "人を かえる"),
+  "home.crane": S("クレーンゲーム"),
+  "home.craneCoins": S("コイン {n}まい"),
+  "home.craneHint": S(
+    "クエストを クリアすると コインが もらえる",
+    "クエストを クリアすると コインが もらえる",
+  ),
 
   "pick.title": S("どれを やる?"),
   "pick.grade": S("{g}ねんせい", "{g}年生"),

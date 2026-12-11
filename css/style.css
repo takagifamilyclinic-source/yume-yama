@@ -2504,3 +2504,47 @@ img.backdrop {
   background: var(--main);
   color: #fff;
 }
+
+/* ごほうびのクレーンゲームへの入口（ホーム） */
+.crane-btn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 60px;
+  padding: 10px 18px;
+  border-radius: 18px;
+  background: #fff6d8;
+  border: 3px solid #e0a52a;
+  box-shadow: 0 5px 0 #b9831a;
+  color: #5a3b12;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.crane-btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #b9831a;
+}
+.crane-btn.has {
+  background: #ffd24a;
+}
+.crane-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.crane-coin {
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd24a 55%, #f0a92e);
+  border: 2px solid #8a5a10;
+}
+.crane-hint {
+  flex-basis: 100%;
+  font-size: 0.85rem;
+  font-weight: 400;
+}

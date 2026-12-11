@@ -2,7 +2,7 @@
 import io, os, re, sys
 
 files = ["./", "./index.html", "./manifest.json"]
-for d in ("css", "js", "data", "assets"):
+for d in ("css", "js", "data", "assets", "crane"):
     for root, _, names in os.walk(d):
         for name in sorted(names):
             files.append("./" + os.path.join(root, name).replace(os.sep, "/"))

@@ -17,8 +17,31 @@ import { nextGoldDate } from "../badge.js";
 import { chestPic, shardPic, nakamaPic } from "./pic.js";
 import { placementTargets } from "../placement.js";
 import { unitById, unitsOf, GRADES, subjectsFor } from "../units.js";
+import { coinsFor } from "../crane-link.js";
 
 const SLOT_NO = { warm: "1", main: "2", extra: "3" };
+
+// ごほうびのクレーンゲーム（crane/）。クエストを終えた分だけコインがたまる。数えるのは crane-link.js
+function craneButton(ctx) {
+  const p = ctx.profile();
+  const g = p.grade;
+  let coins = 0;
+  try {
+    coins = coinsFor(window.localStorage, p.id, ctx.today());
+  } catch {
+    coins = 0;
+  }
+  return h(
+    "a",
+    {
+      class: `crane-btn${coins > 0 ? " has" : ""}`,
+      href: `./crane/?p=${encodeURIComponent(p.id)}`,
+    },
+    h("span", { class: "crane-name", html: t("home.crane", g) }),
+    h("span", { class: "crane-coins" }, h("i", { class: "crane-coin" }), h("span", { html: t("home.craneCoins", g, { n: coins }) })),
+    coins > 0 ? null : h("span", { class: "crane-hint", html: t("home.craneHint", g) }),
+  );
+}
 
 function questCard(ctx, q) {
   const p = ctx.profile();
@@ -244,6 +267,7 @@ export function mount(el, ctx) {
           })
         : null,
       questSection(ctx),
+      craneButton(ctx),
       h(
         "div",
         { class: "home-foot" },
