@@ -185,14 +185,20 @@ export function rollDaily(state, profileId, todayStr) {
 }
 
 // クエスト以外の勉強（地図・バッジずかん・関門・はじめのチェック・4回め からの つづき）で、
-// クレーンのコインになるか。"ok"＝なる／"same"＝きょう もう数えた／"low"＝半分に届かない。
+// クレーンのコインになるか。"ok"＝なる／"same"＝きょう もう数えた／"low"＝まだ やっつけていない（数えない）。
 // key＝単元の id か "gate:math-3" か "check:math-2"。同じ key は1日1回（かんたんな単元のくりかえしで ためないため）、
-// 半分より下は数えない（でたらめに おすだけで ためないため）。
+// やっつけるまでは数えない（何度でも やりなおせる）。はじめのチェックは たたかいでないので、半分で よい。
 const okFreeKey = (k) =>
   !!unitById(k) ||
   /^(gate|check):(math|kanji|rika|shakai)-[1-6]$/.test(k);
+// 「やっつけた」になる割合。けっかの画面（play.js）も これを使う
+export const WIN_RATE = 0.7;
+export const GATE_RATE = 0.9;
+const CHECK_RATE = 0.5;
+const freeRate = (key) =>
+  key.startsWith("gate:") ? GATE_RATE : key.startsWith("check:") ? CHECK_RATE : WIN_RATE;
 export function freeStudyResult(profile, key, correct, total, todayStr) {
-  if (!(total > 0) || correct / total < 0.5) return "low";
+  if (!(total > 0) || correct / total < freeRate(key)) return "low";
   const d = profile.daily;
   return d.date === todayStr && (d.free ?? []).includes(key) ? "same" : "ok";
 }

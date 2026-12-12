@@ -29,6 +29,8 @@ import {
   setGate,
   recordFreeStudy,
   freeStudyResult,
+  WIN_RATE,
+  GATE_RATE,
 } from "../state.js";
 import { coinsFor } from "../crane-link.js";
 import { badgeOf, nextGoldDate, silverDates } from "../badge.js";
@@ -57,7 +59,7 @@ export function needText(rec, grade, todayStr) {
 }
 
 // けっかに出す、クレーンのコインの1行。before＝解く前の数
-function coinLine(ctx, before, why) {
+function coinLine(ctx, before, why, isCheck = false) {
   const g = ctx.profile().grade;
   const got = coinsNow(ctx) - before;
   const line = (key, vars) =>
@@ -68,7 +70,8 @@ function coinLine(ctx, before, why) {
       h("span", { html: t(key, g, vars) }),
     );
   if (got > 0) return line("coin.get", { n: got });
-  if (why === "same" || why === "low") return line(`coin.${why}`);
+  if (why === "same") return line("coin.same");
+  if (why === "low") return line(isCheck ? "coin.lowCheck" : "coin.low");
   return why === "ok" ? line("coin.full") : null;
 }
 function coinsNow(ctx) {
@@ -418,7 +421,7 @@ export function mount(el, ctx, params = {}) {
           class: "lead",
           html: t("placement.result", g, { m: r.mastered }),
         }),
-        coinLine(ctx, coinsBefore, why),
+        coinLine(ctx, coinsBefore, why, true),
         r.mastered < new Set(results.map((x) => x.unitId)).size
           ? h("p", { class: "lead", html: t("placement.rest", g) })
           : null,
@@ -434,10 +437,10 @@ export function mount(el, ctx, params = {}) {
 
     const rate = correct / total;
     const defeated = gate
-      ? rate >= 0.9
+      ? rate >= GATE_RATE
       : size === 5
         ? correct >= 4
-        : rate >= 0.7;
+        : rate >= WIN_RATE;
     const shardsBefore = p.shards;
     const chestBefore = p.daily.chest;
     const before = unit ? badgeOf(p.units[unit.id]).badge : "none";

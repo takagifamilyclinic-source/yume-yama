@@ -15,7 +15,7 @@ function placementView(ctx) {
   const g = p.grade;
   return [
     h("p", { class: "lead", html: t("placement.intro", g) }),
-    h("p", { class: "coin-rule", html: t("coin.rule", g) }),
+    h("p", { class: "coin-rule", html: t("coin.ruleCheck", g) }),
     h(
       "div",
       { class: "placement-list" },
