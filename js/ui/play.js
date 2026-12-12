@@ -315,6 +315,7 @@ export function mount(el, ctx, params = {}) {
   function drawQuestion() {
     const q = questions[index];
     wrap.classList.toggle("is-asking", q.kind === "number");
+    wrap.classList.toggle("is-math", isMath);
     clear(wrap);
     window.scrollTo(0, 0);
     put(

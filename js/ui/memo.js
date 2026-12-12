@@ -18,30 +18,32 @@ export function memoPad(q, g) {
   let layout = null;
   let cur = null;
   let width = 0;
+  let height = HEIGHT; // 横向きでは CSS で 高くなる
 
   function size() {
     const dpr = window.devicePixelRatio || 1;
     width = canvas.clientWidth || 320;
+    height = canvas.clientHeight || HEIGHT;
     canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(HEIGHT * dpr);
+    canvas.height = Math.round(height * dpr);
     canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
     draw();
   }
 
   function draw() {
     const c = canvas.getContext("2d");
-    c.clearRect(0, 0, width, HEIGHT);
+    c.clearRect(0, 0, width, height);
     c.fillStyle = "#fffdf6";
-    c.fillRect(0, 0, width, HEIGHT);
+    c.fillRect(0, 0, width, height);
     // ます目
     c.strokeStyle = "#d9e3ec";
     c.lineWidth = 1;
     c.beginPath();
     for (let x = CELL; x < width; x += CELL) {
       c.moveTo(x + 0.5, 0);
-      c.lineTo(x + 0.5, HEIGHT);
+      c.lineTo(x + 0.5, height);
     }
-    for (let y = CELL; y < HEIGHT; y += CELL) {
+    for (let y = CELL; y < height; y += CELL) {
       c.moveTo(0, y + 0.5);
       c.lineTo(width, y + 0.5);
     }

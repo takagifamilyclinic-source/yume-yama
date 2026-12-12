@@ -2505,6 +2505,81 @@ img.backdrop {
   color: #fff;
 }
 
+/* 横長の画面（iPadの横向き）の算数：左に 問題と 数字のキー、右に 計算メモを 大きく ならべる */
+@media (min-width: 900px) {
+  .page-play.is-asking.is-math {
+    max-width: 1140px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    row-gap: 10px;
+  }
+
+  .page-play.is-asking.is-math > * {
+    margin-top: 0;
+  }
+
+  .page-play.is-asking.is-math > .ask-row {
+    display: contents;
+  }
+
+  .page-play.is-asking.is-math > .ask-row > .pad {
+    grid-column: 1;
+    flex: none;
+    width: 340px;
+    max-width: 100%;
+    justify-self: center;
+  }
+
+  .page-play.is-asking.is-math > .ask-row > .memo {
+    grid-column: 2;
+    grid-row: 2 / span 6;
+    flex: none;
+    width: 100%;
+    max-width: none;
+  }
+
+  .page-play.is-asking.is-math .memo-canvas {
+    height: 440px;
+  }
+
+  .page-play.is-asking.is-math > .question {
+    padding-block: 10px;
+  }
+
+  .page-play.is-asking.is-math .pad-display {
+    min-height: 58px;
+  }
+
+  .page-play.is-asking.is-math .pad-keys {
+    gap: 8px;
+  }
+
+  .page-play.is-asking.is-math .pad-key {
+    min-height: 0;
+    height: 58px;
+    padding-block: 0;
+  }
+}
+
+/* 横向きで 高さが 足りない 画面：絵を 低くして 数字のキーまで 1画面に 入れる */
+@media (min-width: 900px) and (max-height: 740px) {
+  .page-play.is-asking.is-math .battle {
+    height: 124px;
+  }
+
+  .page-play.is-asking.is-math .battle-hero .hero img {
+    height: 104px;
+  }
+
+  .page-play.is-asking.is-math .battle-enemy .pic img,
+  .page-play.is-asking.is-math .battle-enemy .pic svg {
+    height: 80px;
+  }
+
+  .page-play.is-asking.is-math .memo-canvas {
+    height: 396px;
+  }
+}
+
 /* ごほうびのクレーンゲームへの入口（ホーム） */
 .crane-btn {
   display: flex;
