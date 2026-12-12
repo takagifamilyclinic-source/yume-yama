@@ -138,11 +138,13 @@ function gameFields(rp) {
         unitId: q.unitId,
         n: q.n,
         done: q.done === true,
+        ...(nat(q.half, 9) ? { half: nat(q.half, 9) } : {}),
       })),
       mainSubject,
       chest: rd.chest === true,
       back: rd.back === true,
       more: rd.chest === true ? nat(rd.more, 1000) : 0,
+      ...(nat(rd.moreHalf, 9) ? { moreHalf: nat(rd.moreHalf, 9) } : {}),
       free: Array.isArray(rd.free)
         ? [...new Set(rd.free.filter((k) => typeof k === "string" && okFreeKey(k)))]
         : [],
@@ -213,14 +215,28 @@ export function recordFreeStudy(state, profileId, key, correct, total, todayStr)
   });
 }
 
+// クエスト・つづき を「1回終えた」と数えるか。score＝{ won: やっつけた, half: 半分以上せいかい }。
+// やっつけたら数える。にげられた回は数えない（とちゅうで あきらめて でたらめに おしても クリアにならない）。
+// にがてな単元で止まらないよう、半分以上の回が HALF_CLEAR 回たまったら、にげられても数える。
+export const HALF_CLEAR = 2;
+const clears = (score, halfBefore) =>
+  !score || score.won || (score.half && (halfBefore ?? 0) + 1 >= HALF_CLEAR);
+
 // 宝箱のあとの「つづき」を1回終えた。1日 MORE_REWARDS 回までかけら1こ。
 // 宝箱が開く前・日付がちがう日の記録は数えない。
-export function completeMore(state, profileId, todayStr) {
+export function completeMore(state, profileId, todayStr, score = null) {
   const cur = state.profiles.find((p) => p.id === profileId);
   if (!cur) throw new Error(`unknown profile: ${profileId}`);
   if (!isRealDate(todayStr)) throw new Error("日付が不正");
   if (!cur.daily.chest || cur.daily.date !== todayStr) return state;
+  if (!clears(score, cur.daily.moreHalf)) {
+    if (!score.half) return state;
+    return withProfile(state, profileId, (p) => {
+      p.daily.moreHalf = (p.daily.moreHalf ?? 0) + 1;
+    });
+  }
   return withProfile(state, profileId, (p) => {
+    delete p.daily.moreHalf;
     p.daily.more = (p.daily.more ?? 0) + 1;
     if (p.daily.more <= MORE_REWARDS)
       p.shards = Math.min(MAX_SHARDS, p.shards + 1);
@@ -228,12 +244,26 @@ export function completeMore(state, profileId, todayStr) {
 }
 
 // クエストを1つ終えた。全部そろった最初の1回だけ、宝箱（かけら1こ）。
-export function completeQuest(state, profileId, slot, todayStr) {
+export function completeQuest(
+  state,
+  profileId,
+  slot,
+  todayStr,
+  score = null,
+) {
   const cur = state.profiles.find((p) => p.id === profileId);
   if (!cur) throw new Error(`unknown profile: ${profileId}`);
   if (!isRealDate(todayStr)) throw new Error("日付が不正");
   // 日付をまたいで終えた回も数える（れんぞくは、終えた日につく）
-  if (!cur.daily.quests.some((q) => q.slot === slot)) return state;
+  const quest = cur.daily.quests.find((q) => q.slot === slot);
+  if (!quest) return state;
+  if (!quest.done && !clears(score, quest.half)) {
+    if (!score.half) return state;
+    return withProfile(state, profileId, (p) => {
+      const q = p.daily.quests.find((x) => x.slot === slot);
+      q.half = (q.half ?? 0) + 1;
+    });
+  }
   return withProfile(state, profileId, (p) => {
     p.daily.quests.find((q) => q.slot === slot).done = true;
     p.streak = streakAfter(p.streak, todayStr);

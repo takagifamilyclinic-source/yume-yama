@@ -232,6 +232,14 @@ export const STRINGS = {
     "なかまが 全員 そろった!",
   ),
   "quest.progress": S("クエスト {done} / {total}"),
+  "quest.notYet": S(
+    "やっつけると クリア! もう いちど ちょうせん",
+    "やっつけると クリア! もう 一度 ちょうせん",
+  ),
+  "quest.notYetHalf": S(
+    "おしい! やっつけるか、あと 1かい はんぶん せいかいで クリア",
+    "おしい! やっつけるか、あと 1回 半分 せいかいで クリア",
+  ),
   "quest.more": S("つづき"),
   "quest.moreLeft": S(
     "ひかりの かけら あと {n}かい もらえる",

@@ -450,9 +450,10 @@ export function mount(el, ctx, params = {}) {
     // 10問の単元の回だけが、バッジの記録になる
     if (unit && size === 10)
       next = recordTry(next, p.id, unit.id, correct, total, ctx.today());
-    if (isMore) next = completeMore(next, p.id, ctx.today());
+    const score = { won: defeated, half: rate >= 0.5 };
+    if (isMore) next = completeMore(next, p.id, ctx.today(), score);
     else if (questSlot)
-      next = completeQuest(next, p.id, questSlot, ctx.today());
+      next = completeQuest(next, p.id, questSlot, ctx.today(), score);
     if (gate && defeated)
       next = setGate(next, p.id, `${gate.subject}-${gate.grade}`, ctx.today());
     next = withFree(next);
@@ -467,6 +468,11 @@ export function mount(el, ctx, params = {}) {
     const newCompanion =
       companionView(after.shards).owned > companionView(shardsBefore).owned;
     const questDone = after.daily.quests.filter((q) => q.done).length;
+    // まだ数えていない（にげられた）ときに出す1行
+    const counted = isMore
+      ? (after.daily.more ?? 0) > (p.daily.more ?? 0)
+      : after.daily.quests.find((q) => q.slot === questSlot)?.done;
+    const notYet = t(score.half ? "quest.notYetHalf" : "quest.notYet", g);
     const moreShard = isMore && after.shards > shardsBefore;
 
     stage.end(defeated);
@@ -527,7 +533,9 @@ export function mount(el, ctx, params = {}) {
             { class: "result-quest" },
             h("p", {
               class: "result-quest-line",
-              html: moreShard
+              html: !counted
+                ? notYet
+                : moreShard
                 ? t("quest.shardGet", g)
                 : t("quest.moreCount", g, { n: after.daily.more ?? 0 }),
             }),
@@ -551,7 +559,9 @@ export function mount(el, ctx, params = {}) {
               chestNow ? chestPic(true, 96) : null,
               h("p", {
                 class: "result-quest-line",
-                html: chestNow
+                html: !counted
+                  ? notYet
+                  : chestNow
                   ? t("quest.shardGet", g)
                   : t("quest.progress", g, {
                       done: questDone,
@@ -578,7 +588,7 @@ export function mount(el, ctx, params = {}) {
         h("button", {
           class: "big-btn" + (defeated ? "" : " primary"),
           type: "button",
-          html: isMore
+          html: isMore && counted
             ? t("quest.moreNext", g)
             : t(defeated ? "result.again" : "battle.chase", g),
           onClick: again,
