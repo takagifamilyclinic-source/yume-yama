@@ -16,6 +16,7 @@ export const COIN = {
   chest: 1, // 全部終えて宝箱を開けた
   more: 2, // つづき 10問（1回ごと）
   moreMax: 3, // つづきで数えるのは1日3回まで
+  free: 2, // クエスト以外（地図・バッジずかん・関門・はじめのチェック）1回。数えるのは ゆめやまの state.js
   bank: 20, // ためておける上限
 };
 
@@ -52,6 +53,7 @@ export function earnedToday(profile, today) {
     const more = Number.isFinite(d.more) ? Math.max(0, Math.floor(d.more)) : 0;
     n += Math.min(more, COIN.moreMax) * COIN.more;
   }
+  if (Array.isArray(d.free)) n += new Set(d.free).size * COIN.free;
   return n;
 }
 const QUEST_SLOTS = ["warm", "main", "extra", "rika", "shakai", "plus"];

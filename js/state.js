@@ -51,6 +51,7 @@ function emptyDaily(mainSubject = null) {
     chest: false,
     back: false,
     more: 0,
+    free: [],
   };
 }
 
@@ -142,6 +143,9 @@ function gameFields(rp) {
       chest: rd.chest === true,
       back: rd.back === true,
       more: rd.chest === true ? nat(rd.more, 1000) : 0,
+      free: Array.isArray(rd.free)
+        ? [...new Set(rd.free.filter((k) => typeof k === "string" && okFreeKey(k)))]
+        : [],
     };
   const companion =
     typeof rp.companion === "string" &&
@@ -175,7 +179,31 @@ export function rollDaily(state, profileId, todayStr) {
       chest: false,
       back: r.steppedBack,
       more: 0,
+      free: [],
     };
+  });
+}
+
+// クエスト以外の勉強（地図・バッジずかん・関門・はじめのチェック・4回め からの つづき）で、
+// クレーンのコインになるか。"ok"＝なる／"same"＝きょう もう数えた／"low"＝半分に届かない。
+// key＝単元の id か "gate:math-3" か "check:math-2"。同じ key は1日1回（かんたんな単元のくりかえしで ためないため）、
+// 半分より下は数えない（でたらめに おすだけで ためないため）。
+const okFreeKey = (k) =>
+  !!unitById(k) ||
+  /^(gate|check):(math|kanji|rika|shakai)-[1-6]$/.test(k);
+export function freeStudyResult(profile, key, correct, total, todayStr) {
+  if (!(total > 0) || correct / total < 0.5) return "low";
+  const d = profile.daily;
+  return d.date === todayStr && (d.free ?? []).includes(key) ? "same" : "ok";
+}
+export function recordFreeStudy(state, profileId, key, correct, total, todayStr) {
+  if (!okFreeKey(key)) throw new Error(`しるしが不正: ${key}`);
+  // 日付をまたいで終えた回は、その日の分にする
+  const s = rollDaily(state, profileId, todayStr);
+  const cur = s.profiles.find((p) => p.id === profileId);
+  if (freeStudyResult(cur, key, correct, total, todayStr) !== "ok") return s;
+  return withProfile(s, profileId, (p) => {
+    p.daily.free = [...(p.daily.free ?? []), key];
   });
 }
 

@@ -20,9 +20,17 @@ import { battleStage } from "./battle.js";
 import { chestPic, shardPic, nakamaPic } from "./pic.js";
 import { sfx } from "./sfx.js";
 import { memoPad } from "./memo.js";
-import { companionView, pickMore } from "../daily.js";
+import { companionView, pickMore, MORE_REWARDS } from "../daily.js";
 import { buildPlacement, applyPlacement } from "../placement.js";
-import { recordTry, completeQuest, completeMore, setGate } from "../state.js";
+import {
+  recordTry,
+  completeQuest,
+  completeMore,
+  setGate,
+  recordFreeStudy,
+  freeStudyResult,
+} from "../state.js";
+import { coinsFor } from "../crane-link.js";
 import { badgeOf, nextGoldDate, silverDates } from "../badge.js";
 import { levelOf } from "../level.js";
 import { unitById } from "../units.js";
@@ -46,6 +54,29 @@ export function needText(rec, grade, todayStr) {
       ? t("need.silver2", grade)
       : t("need.silver1", grade);
   return t("need.bronze", grade);
+}
+
+// けっかに出す、クレーンのコインの1行。before＝解く前の数
+function coinLine(ctx, before, why) {
+  const g = ctx.profile().grade;
+  const got = coinsNow(ctx) - before;
+  const line = (key, vars) =>
+    h(
+      "p",
+      { class: "result-coin" + (got > 0 ? " is-get" : "") },
+      h("i", { class: "crane-coin" }),
+      h("span", { html: t(key, g, vars) }),
+    );
+  if (got > 0) return line("coin.get", { n: got });
+  if (why === "same" || why === "low") return line(`coin.${why}`);
+  return why === "ok" ? line("coin.full") : null;
+}
+function coinsNow(ctx) {
+  try {
+    return coinsFor(window.localStorage, ctx.profileId, ctx.today());
+  } catch {
+    return 0;
+  }
 }
 
 export function mount(el, ctx, params = {}) {
@@ -350,6 +381,22 @@ export function mount(el, ctx, params = {}) {
     window.scrollTo(0, 0);
     const correct = results.filter((r) => r.ok).length;
     const total = results.length;
+    // クエスト以外の勉強と、コインの回数をこえた つづき も、コインになる
+    const coinsBefore = coinsNow(ctx);
+    const freeKey = isPlacement
+      ? `check:${params.placement.subject}-${params.placement.grade}`
+      : gate
+        ? `gate:${gate.subject}-${gate.grade}`
+        : !questSlot || (isMore && (p.daily.more ?? 0) >= MORE_REWARDS)
+          ? unit.id
+          : null;
+    const why = freeKey
+      ? freeStudyResult(p, freeKey, correct, total, ctx.today())
+      : null;
+    const withFree = (s) =>
+      freeKey
+        ? recordFreeStudy(s, p.id, freeKey, correct, total, ctx.today())
+        : s;
     const scoreLine = h("p", {
       class: "result-score",
       html: t("result.score", g, { n: total, c: correct }),
@@ -363,7 +410,7 @@ export function mount(el, ctx, params = {}) {
         params.placement.subject,
         results,
       );
-      ctx.commit(r.state);
+      ctx.commit(withFree(r.state));
       put(
         h("h1", { class: "page-title", html: t("placement.title", g) }),
         scoreLine,
@@ -371,6 +418,7 @@ export function mount(el, ctx, params = {}) {
           class: "lead",
           html: t("placement.result", g, { m: r.mastered }),
         }),
+        coinLine(ctx, coinsBefore, why),
         r.mastered < new Set(results.map((x) => x.unitId)).size
           ? h("p", { class: "lead", html: t("placement.rest", g) })
           : null,
@@ -404,6 +452,7 @@ export function mount(el, ctx, params = {}) {
       next = completeQuest(next, p.id, questSlot, ctx.today());
     if (gate && defeated)
       next = setGate(next, p.id, `${gate.subject}-${gate.grade}`, ctx.today());
+    next = withFree(next);
     if (next !== ctx.state) ctx.commit(next);
 
     const after = ctx.profile();
@@ -441,6 +490,7 @@ export function mount(el, ctx, params = {}) {
             : t(defeated ? "battle.win" : "battle.away", g),
       }),
       scoreLine,
+      coinLine(ctx, coinsBefore, why),
       fixed > 0
         ? h("p", {
             class: "result-fixed",

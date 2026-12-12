@@ -2623,3 +2623,41 @@ img.backdrop {
   font-size: 0.85rem;
   font-weight: 400;
 }
+
+/* クエスト以外の勉強でも クレーンのコイン */
+.coin-rule {
+  justify-self: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 6px 18px;
+  border: 2px solid #8a5a10;
+  border-radius: 999px;
+  background: #fff3c4;
+  font-weight: 700;
+  text-align: center;
+  word-break: keep-all;
+}
+.result-coin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  justify-self: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 6px 22px;
+  border: 2px solid #8a5a10;
+  border-radius: 16px;
+  background: #fffaf0;
+  font-weight: 700;
+  word-break: keep-all;
+}
+.result-coin.is-get {
+  background: #ffe9a0;
+  font-size: 1.2rem;
+}
+.result-coin .crane-coin {
+  flex: none;
+}

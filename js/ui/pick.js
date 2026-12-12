@@ -15,6 +15,7 @@ function placementView(ctx) {
   const g = p.grade;
   return [
     h("p", { class: "lead", html: t("placement.intro", g) }),
+    h("p", { class: "coin-rule", html: t("coin.rule", g) }),
     h(
       "div",
       { class: "placement-list" },
@@ -126,6 +127,7 @@ export function mount(el, ctx, params = {}) {
       );
     }
     kids.push(
+      h("p", { class: "coin-rule", html: t("coin.rule", g) }),
       h("button", {
         class: "link-btn",
         type: "button",
