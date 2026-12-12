@@ -13,7 +13,7 @@ import { unitsOf, unitById, UNITS } from "../js/units.js";
 const prof = (s, id = "p1") => s.profiles.find((p) => p.id === id);
 const slot = (r, name) => r.quests.find((q) => q.slot === name);
 
-test("クエストは じゅんび5・ほんばん10・おまけ5 の3つ", () => {
+test("3年のクエストは じゅんび5・ほんばん10・おまけ5・理科5・社会5 の30問", () => {
   const r = pickQuests(prof(defaultState()), "2026-12-03");
   assert.deepEqual(
     r.quests.map((q) => [q.slot, q.n, q.done]),
@@ -21,9 +21,32 @@ test("クエストは じゅんび5・ほんばん10・おまけ5 の3つ", () =
       ["warm", 5, false],
       ["main", 10, false],
       ["extra", 5, false],
+      ["rika", 5, false],
+      ["shakai", 5, false],
     ],
   );
   for (const q of r.quests) assert.ok(unitById(q.unitId).available);
+});
+
+test("1年のクエストは もうひとつ が入って25問。同じ単元は重ならない", () => {
+  for (const day of ["2026-12-03", "2026-12-04"]) {
+    const r = pickQuests(prof(defaultState(), "p2"), day);
+    assert.deepEqual(
+      r.quests.map((q) => q.slot),
+      ["warm", "main", "extra", "plus"],
+    );
+    assert.equal(r.quests.reduce((a, q) => a + q.n, 0), 25);
+    assert.equal(new Set(r.quests.map((q) => q.unitId)).size, 4);
+  }
+});
+
+test("4〜6年でも 理科・社会が入る", () => {
+  for (const grade of [4, 5, 6]) {
+    const p = { ...prof(defaultState()), grade };
+    const r = pickQuests(p, "2026-12-03");
+    assert.equal(r.quests.length, 5);
+    assert.equal(unitById(slot(r, "rika").unitId).grade, 4);
+  }
 });
 
 test("初日のほんばんは算数の手つかずの単元、おまけは漢字", () => {
@@ -32,10 +55,7 @@ test("初日のほんばんは算数の手つかずの単元、おまけは漢�
   assert.equal(main.subject, "math");
   assert.equal(main.grade, 3);
   assert.equal(r.mainSubject, "math");
-  // おまけは 反対の教科か 理科・社会（日がわり）
-  assert.ok(
-    ["kanji", "rika", "shakai"].includes(unitById(slot(r, "extra").unitId).subject),
-  );
+  assert.equal(unitById(slot(r, "extra").unitId).subject, "kanji");
 });
 
 test("ほんばんの教科は日がわり", () => {
@@ -110,7 +130,7 @@ test("教科の最初の単元では、もどらず同じ単元のまま", () =>
   assert.equal(slot(pickQuests(prof(s, "p2"), "2026-12-02"), "main").unitId, first.id);
 });
 
-test("全部 金でも、クエストは3つ作れる", () => {
+test("全部 金でも、クエストは そろう", () => {
   let s = defaultState();
   for (const u of UNITS.filter((x) => x.available && x.grade <= 2)) {
     s = recordTry(s, "p2", u.id, 10, 10, "2026-01-01");
@@ -118,7 +138,7 @@ test("全部 金でも、クエストは3つ作れる", () => {
     s = recordTry(s, "p2", u.id, 10, 10, "2026-01-20");
   }
   const r = pickQuests(prof(s, "p2"), "2026-12-03");
-  assert.equal(r.quests.length, 3);
+  assert.equal(r.quests.length, 4);
 });
 
 test("同じ日・同じ記録なら、同じクエストになる", () => {

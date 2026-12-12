@@ -186,6 +186,9 @@ export const STRINGS = {
   "quest.warm": S("じゅんび"),
   "quest.main": S("ほんばん", "本番"),
   "quest.extra": S("おまけ"),
+  "quest.rika": S("りか", "理科"),
+  "quest.shakai": S("しゃかい", "社会"),
+  "quest.plus": S("もう ひとつ"),
   "quest.n": S("{n}もん", "{n}問"),
   "quest.done": S("できた"),
   "quest.back": S("ここから かためよう"),
@@ -209,7 +212,7 @@ export const STRINGS = {
     "なかまが ぜんいん そろった!",
     "なかまが 全員 そろった!",
   ),
-  "quest.progress": S("クエスト {done} / 3"),
+  "quest.progress": S("クエスト {done} / {total}"),
   "quest.more": S("つづき"),
   "quest.moreLeft": S(
     "ひかりの かけら あと {n}かい もらえる",

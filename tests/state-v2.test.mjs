@@ -74,10 +74,10 @@ test("こわれた値は捨てるか、範囲に直す", () => {
   assert.equal(p.daily.date, null);
 });
 
-test("rollDaily：その日の最初に3つ決め、同じ日は変えない", () => {
+test("rollDaily：その日の最初に5つ決め、同じ日は変えない", () => {
   let s = rollDaily(defaultState(), "p1", "2026-12-03");
   assert.equal(p1(s).daily.date, "2026-12-03");
-  assert.equal(p1(s).daily.quests.length, 3);
+  assert.equal(p1(s).daily.quests.length, 5);
   const again = rollDaily(s, "p1", "2026-12-03");
   assert.deepEqual(again, s);
   const next = rollDaily(s, "p1", "2026-12-04");
@@ -85,18 +85,37 @@ test("rollDaily：その日の最初に3つ決め、同じ日は変えない", (
   assert.equal(p1(next).daily.mainSubject, "kanji");
 });
 
-test("completeQuest：3つで宝箱が1回だけ開き、かけらが1こ", () => {
+test("completeQuest：5つで宝箱が1回だけ開き、かけらが1こ", () => {
   let s = rollDaily(defaultState(), "p1", "2026-12-03");
   s = completeQuest(s, "p1", "warm", "2026-12-03");
   assert.equal(p1(s).streak.count, 1);
   assert.equal(p1(s).shards, 0);
   s = completeQuest(s, "p1", "main", "2026-12-03");
   s = completeQuest(s, "p1", "extra", "2026-12-03");
+  s = completeQuest(s, "p1", "rika", "2026-12-03");
+  assert.equal(p1(s).daily.chest, false);
+  s = completeQuest(s, "p1", "shakai", "2026-12-03");
   assert.equal(p1(s).shards, 1);
   assert.equal(p1(s).daily.chest, true);
   s = completeQuest(s, "p1", "extra", "2026-12-03");
   assert.equal(p1(s).shards, 1);
   assert.equal(p1(s).streak.count, 1);
+});
+
+test("前の版（3つのクエスト）の きょうの記録は、版が上がっても そのまま残る", () => {
+  const s = rollDaily(defaultState(), "p1", "2026-12-03");
+  const raw = JSON.parse(JSON.stringify(s));
+  const d = raw.profiles[0].daily;
+  d.quests = d.quests.slice(0, 3).map((q) => ({ ...q, done: true }));
+  d.chest = true;
+  d.more = 2;
+  const back = migrate(raw);
+  assert.deepEqual(p1(back).daily, d);
+  // 新しい形も 保存して読みなおせる
+  for (const p of rollDaily(s, "p2", "2026-12-03").profiles)
+    assert.ok([4, 5].includes(p.daily.quests.length));
+  const s2 = rollDaily(s, "p2", "2026-12-03");
+  assert.deepEqual(migrate(JSON.parse(JSON.stringify(s2))), s2);
 });
 
 test("completeQuest：日付をまたいで終えても数える（れんぞくは終えた日）", () => {

@@ -500,7 +500,10 @@ export function mount(el, ctx, params = {}) {
                 class: "result-quest-line",
                 html: chestNow
                   ? t("quest.shardGet", g)
-                  : t("quest.progress", g, { done: questDone }),
+                  : t("quest.progress", g, {
+                      done: questDone,
+                      total: after.daily.quests.length,
+                    }),
               }),
               chestNow ? shardPic(44) : null,
               newCompanion

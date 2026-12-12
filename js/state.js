@@ -9,6 +9,7 @@ import {
   MAX_SHARDS,
   MAX_TICKETS,
   QUEST_SIZES,
+  QUEST_LAYOUTS,
   MORE_REWARDS,
 } from "./daily.js";
 
@@ -88,7 +89,6 @@ export function isRealDate(s) {
 
 const isInt = (x) => Number.isInteger(x);
 
-const SLOTS = ["warm", "main", "extra"];
 const SUBJECT_IDS = ["math", "kanji"];
 const GATE_KEY = /^(math|kanji|rika|shakai)-[1-6]$/;
 const COMPANION_ID = /^n[1-8]$/;
@@ -119,11 +119,13 @@ function gameFields(rp) {
   let daily = emptyDaily(mainSubject);
   const qs = Array.isArray(rd.quests) ? rd.quests : [];
   const okQuests =
-    qs.length === SLOTS.length &&
+    QUEST_LAYOUTS.some(
+      (slots) =>
+        slots.length === qs.length && slots.every((s, i) => qs[i]?.slot === s),
+    ) &&
     qs.every(
-      (q, i) =>
+      (q) =>
         isObj(q) &&
-        q.slot === SLOTS[i] &&
         unitById(q.unitId)?.available &&
         q.n === QUEST_SIZES[q.slot],
     );
@@ -156,7 +158,7 @@ function gameFields(rp) {
   return { daily, streak, shards, companion, gates, gradeYear };
 }
 
-// その日の最初にクエストを3つ決める。同じ日・時計がもどった日は何も変えない。
+// その日の最初にクエストを決める。同じ日・時計がもどった日は何も変えない。
 export function rollDaily(state, profileId, todayStr) {
   if (!isRealDate(todayStr)) throw new Error("日付が不正");
   const cur = state.profiles.find((p) => p.id === profileId);
@@ -191,7 +193,7 @@ export function completeMore(state, profileId, todayStr) {
   });
 }
 
-// クエストを1つ終えた。3つそろった最初の1回だけ、宝箱（かけら1こ）。
+// クエストを1つ終えた。全部そろった最初の1回だけ、宝箱（かけら1こ）。
 export function completeQuest(state, profileId, slot, todayStr) {
   const cur = state.profiles.find((p) => p.id === profileId);
   if (!cur) throw new Error(`unknown profile: ${profileId}`);

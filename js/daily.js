@@ -3,7 +3,22 @@
 import { UNITS, SIDE_FROM_GRADE } from "./units.js";
 import { badgeOf, nextGoldDate, addDays } from "./badge.js";
 
-export const QUEST_SIZES = { warm: 5, main: 10, extra: 5 };
+export const QUEST_SIZES = {
+  warm: 5,
+  main: 10,
+  extra: 5,
+  rika: 5,
+  shakai: 5,
+  plus: 5,
+};
+// 1日のクエストの並び。3年からは理科・社会が毎日入り（30問）、
+// 授業のない1・2年は「もうひとつ」で算数・漢字を足す（25問）。
+// 先頭の3つだけの形は v0.7.2 までの記録（その日のとちゅうで版が上がっても消さないため）
+export const QUEST_LAYOUTS = [
+  ["warm", "main", "extra"],
+  ["warm", "main", "extra", "rika", "shakai"],
+  ["warm", "main", "extra", "plus"],
+];
 export const STEP_BACK_RATE = 0.5;
 // もどった先でこの割合を取れたら、次は元の単元
 export const STEP_RETURN_RATE = 0.8;
@@ -12,7 +27,7 @@ export const MAX_TICKETS = 2;
 export const COMPANION_COSTS = [3, 5, 7, 10, 14, 18, 23, 28];
 export const MAX_SHARDS = COMPANION_COSTS.reduce((a, b) => a + b, 0);
 
-// ほんばんは算数と漢字の1日おき。理科・社会（SIDE）は おまけ と つづき で出す。
+// ほんばんは算数と漢字の1日おき。理科・社会（SIDE）は 3年から毎日5問ずつと、つづき で出す。
 const SUBJECTS = ["math", "kanji"];
 const SIDE = ["rika", "shakai"];
 const other = (s) => (s === "math" ? "kanji" : "math");
@@ -86,6 +101,18 @@ function strongUnit(profile, cands, subject, day, exclude) {
   return list.length ? list[day % list.length] : null;
 }
 
+// 理科・社会：いまの学年の単元を1日1つずつ順に回す（5・6年はまだ問題がないので、ある中でいちばん上の学年）。
+// 5問の回はバッジの記録にならないため、バッジで選ぶと毎日同じ単元になってしまう。
+function sideUnit(profile, cands, subject, day) {
+  const mine = cands.filter(
+    (u) => u.subject === subject && u.grade <= profile.grade,
+  );
+  if (!mine.length) return null;
+  const top = Math.max(...mine.map((u) => u.grade));
+  const list = mine.filter((u) => u.grade === top);
+  return list[day % list.length];
+}
+
 export function pickQuests(profile, todayStr, units = UNITS) {
   const maxGrade = profile.grade + 1;
   const cands = units.filter((u) => u.available && u.grade <= maxGrade);
@@ -125,13 +152,10 @@ export function pickQuests(profile, todayStr, units = UNITS) {
     strongUnit(profile, cands, null, day, used) ?? fallback(mainSubject);
   used.add(warm.id);
 
-  // おまけ：反対の教科・理科・社会を日がわりで（理科・社会は3年から）
-  const exList = [
-    other(mainSubject),
-    ...SIDE.filter((s) => hasSide(profile, cands, s)),
-  ];
-  const ex = exList[day % exList.length];
+  // おまけ：反対の教科（算数の日は漢字、漢字の日は算数）
+  const ex = other(mainSubject);
   const extra = strongUnit(profile, cands, ex, day, used) ?? fallback(ex);
+  used.add(extra.id);
 
   const q = (slot, unit) => ({
     slot,
@@ -139,8 +163,21 @@ export function pickQuests(profile, todayStr, units = UNITS) {
     n: QUEST_SIZES[slot],
     done: false,
   });
+  const quests = [q("warm", warm), q("main", main.unit), q("extra", extra)];
+  const sides = SIDE.map((s) =>
+    hasSide(profile, cands, s) ? sideUnit(profile, cands, s, day) : null,
+  );
+  if (sides.every(Boolean))
+    SIDE.forEach((s, i) => quests.push(q(s, sides[i])));
+  else {
+    // もうひとつ：算数と漢字を日がわりで
+    const sub = SUBJECTS[day % 2];
+    quests.push(
+      q("plus", strongUnit(profile, cands, sub, day, used) ?? fallback(sub)),
+    );
+  }
   return {
-    quests: [q("warm", warm), q("main", main.unit), q("extra", extra)],
+    quests,
     mainSubject,
     steppedBack: main.steppedBack,
   };

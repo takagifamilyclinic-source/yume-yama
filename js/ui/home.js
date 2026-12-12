@@ -19,8 +19,6 @@ import { placementTargets } from "../placement.js";
 import { unitById, unitsOf, GRADES, subjectsFor } from "../units.js";
 import { coinsFor } from "../crane-link.js";
 
-const SLOT_NO = { warm: "1", main: "2", extra: "3" };
-
 // ごほうびのクレーンゲーム（crane/）。クエストを終えた分だけコインがたまる。数えるのは crane-link.js
 function craneButton(ctx) {
   const p = ctx.profile();
@@ -43,7 +41,7 @@ function craneButton(ctx) {
   );
 }
 
-function questCard(ctx, q) {
+function questCard(ctx, q, no) {
   const p = ctx.profile();
   const g = p.grade;
   const unit = unitById(q.unitId);
@@ -62,7 +60,7 @@ function questCard(ctx, q) {
       onClick: () =>
         ctx.go("play", { unitId: q.unitId, quest: q.slot, n: q.n }),
     },
-    h("span", { class: "quest-no", text: q.done ? "✔" : SLOT_NO[q.slot] }),
+    h("span", { class: "quest-no", text: q.done ? "✔" : String(no) }),
     h(
       "span",
       { class: "quest-body" },
@@ -145,7 +143,7 @@ function questSection(ctx) {
           })
         : null,
     ),
-    p.daily.quests.map((q) => questCard(ctx, q)),
+    p.daily.quests.map((q, i) => questCard(ctx, q, i + 1)),
     p.daily.chest ? moreCard(ctx) : null,
     h(
       "div",

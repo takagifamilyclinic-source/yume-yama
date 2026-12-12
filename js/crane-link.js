@@ -10,7 +10,10 @@ export const COIN = {
   warm: 1, // じゅんび 5問
   main: 2, // ほんばん 10問
   extra: 1, // おまけ 5問
-  chest: 1, // 3つ終えて宝箱を開けた
+  rika: 1, // 理科 5問（3年から）
+  shakai: 1, // 社会 5問（3年から）
+  plus: 1, // もうひとつ 5問（1・2年）
+  chest: 1, // 全部終えて宝箱を開けた
   more: 2, // つづき 10問（1回ごと）
   moreMax: 3, // つづきで数えるのは1日3回まで
   bank: 20, // ためておける上限
@@ -51,8 +54,9 @@ export function earnedToday(profile, today) {
   }
   return n;
 }
+const QUEST_SLOTS = ["warm", "main", "extra", "rika", "shakai", "plus"];
 const slotCoin = (slot) =>
-  slot === "warm" || slot === "main" || slot === "extra" ? COIN[slot] : 0;
+  QUEST_SLOTS.includes(slot) ? COIN[slot] : 0;
 
 // 帳面（coins＝いま持っている数、date と credited＝その日すでに足した数）に、きょうの分を足す。
 // 同じ分を二度足さない。日が変わっても、のこったコインは持ちこす。

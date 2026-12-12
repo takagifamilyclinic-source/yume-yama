@@ -85,14 +85,21 @@ test("理科・社会の タブは 3年から", () => {
   assert.deepEqual(subjectsFor(3), ["math", "kanji", "rika", "shakai"]);
 });
 
-test("3年の おまけに 理科・社会が 日がわりで 出る・1年には 出ない", () => {
+test("3年の クエストに 理科・社会が 毎日 入り、単元は 日ごとに かわる・1年には 出ない", () => {
   const seen = new Set();
   const seen1 = new Set();
   for (let d = 1; d <= 12; d++) {
     const day = `2026-12-${String(d).padStart(2, "0")}`;
     const p = prof(defaultState());
     const r = pickQuests(p, day);
-    seen.add(UNITS.find((u) => u.id === r.quests[2].unitId).subject);
+    for (const s of ["rika", "shakai"]) {
+      const u = UNITS.find(
+        (x) => x.id === r.quests.find((q) => q.slot === s).unitId,
+      );
+      assert.equal(u.subject, s);
+      assert.equal(u.grade, 3); // まだ習わない4年の単元は出さない
+      seen.add(u.id);
+    }
     const p1 = prof(defaultState(), "p2");
     const r1 = pickQuests(p1, day);
     for (const q of r1.quests)
@@ -100,7 +107,8 @@ test("3年の おまけに 理科・社会が 日がわりで 出る・1年に�
     // ほんばんは 算数か漢字
     assert.ok(["math", "kanji"].includes(r.mainSubject));
   }
-  assert.ok(seen.has("rika") && seen.has("shakai"), [...seen].join(","));
+  // 12日で、3年の理科・社会の単元が ひととおり出る
+  assert.equal(seen.size, unitsOf(3, "rika").length + unitsOf(3, "shakai").length);
   assert.ok(!seen1.has("rika") && !seen1.has("shakai"));
 });
 

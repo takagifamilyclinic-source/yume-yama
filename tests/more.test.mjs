@@ -17,7 +17,7 @@ const DAY = "2026-12-05";
 
 function openChest(s, id = "p1") {
   s = rollDaily(s, id, DAY);
-  for (const slot of ["warm", "main", "extra"])
+  for (const { slot } of prof(s, id).daily.quests)
     s = completeQuest(s, id, slot, DAY);
   return s;
 }
