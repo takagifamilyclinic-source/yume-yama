@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildUnitSession } from "../js/session.js";
 import { unitById } from "../js/units.js";
+import { kanjiWord } from "../js/kanji-quiz.js";
 import { KANJI_G1 } from "../data/kanji/g1.js";
 import { seeded } from "./helpers.mjs";
 
@@ -46,7 +47,8 @@ test("書きの問題：同じ読みを持つ字がまちがい選択肢に入�
     for (const uid of ["kanji-g1-01", "kanji-g1-05", "kanji-g1-08"]) {
       for (const q of buildUnitSession(uid, 10, seeded(seed))) {
         if (q.form !== "write") continue;
-        const yomi = byKanji.get(q.target).yomi[0];
+        const { yomi, tail } = kanjiWord(byKanji.get(q.target));
+        if (tail) continue; // 送りがなのある字は okuri.test.mjs で見る
         for (const c of q.choices)
           if (c !== q.answer)
             assert.ok(!byKanji.get(c).yomi.includes(yomi), `${c} も ${yomi}`);
