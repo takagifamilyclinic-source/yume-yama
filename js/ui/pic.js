@@ -181,6 +181,12 @@ export const enemyPic = (grade, sub, boss, size) => {
   const subject = BORROW[sub] ?? sub;
   return enemyPicOf(grade, subject, boss, size, ENEMY_COLOR[sub]);
 };
+// 3Dの舞台で使う絵の名前（先に試す順）
+export const enemyNames = (grade, sub, boss) => {
+  const subject = BORROW[sub] ?? sub;
+  const list = [enemyName(grade, subject), loan(grade, subject)];
+  return boss ? [bossName(grade), ...list] : list;
+};
 const enemyPicOf = (grade, subject, boss, size, color) =>
   boss
     ? pic(

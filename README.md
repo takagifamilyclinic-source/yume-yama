@@ -92,3 +92,12 @@
 - ほんばんは今までどおり算数と漢字。理科・社会は3年から毎日のクエスト（5問ずつ・いまの学年の単元を1日1つずつ順に）と「つづき」（算数→漢字→理科→社会の順）で出る。地図・バッジずかんのタブは3年から。
 - レベルと衣装は算数・漢字だけで計算する（理科・社会を混ぜると、手つかずの単元で平均が下がり、レベルが下がって見えるため）。理科・社会はホームの棒で伸びを見せる。
 - 敵の絵は理科＝算数の敵、社会＝漢字の敵を借りている（専用の絵は未作成）。
+
+## バトルの3Dの舞台（v0.9.0 で公開。iPad実機は公開後に確認）
+
+- `js/ui/battle3d.js` が、問題の上の舞台を3Dで描く（草はら・道・木・村・ゆめのやま・カメラの動き・星のこうげき）。出題・採点・記録には関わらない。
+- 読みこめない端末・WebGL の無い端末では、今までの平らな絵のまま遊べる。住所の後ろに `?flat` を付けると、平らな絵で出る（見くらべ用）。
+- 立体のモデルは `assets/models/<絵の名前>.glb`。あるのは 主人公2人のふだん着（`hero-p1-1`・`hero-p2-1`）と 3年の敵2体（`enemy-g3-kanji`・`enemy-g3-math`）。モデルの無い絵は、今の絵を切り絵の立て看板として立てる。足すときは `battle3d.js` の `MODELS` に名前を足す。
+- モデルの作り方：`python tools/model_src.py 名前`（白ふちを取る）→ `python tools/model-pipeline.py 名前`（Hugging Face の無料デモ TRELLIS → 軽量化）→ `node tools/turn.mjs 出力.png 名前`（四方から見て確かめる）。**平らなシール絵は板になる**（カニ・スライムで確認）。敵は、立体に見える元絵を先に作る（カニは Gemini で「soft vinyl toy figurine・three-quarter front view・plain white background」の絵にしてから立体化して成功。元絵は `docs/model-sources/`）。
+- three.js は使う分だけを `js/vendor/three-lite.js` にまとめてある（約600KB・通信は約155KB）。作り直しは `node tools/mk_three.cjs`（となりの crane-game の node_modules を借りる）。
+- 確かめ方（8818 で出してから）：`node tools/shot-3d.mjs 出力フォルダ 1024x720 kanji-g3-01 p1`（解きながら撮る。`VIDEO=1` で動画）／`node tools/fps-3d.mjs 4`（描く速さ）。

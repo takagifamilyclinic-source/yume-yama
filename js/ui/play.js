@@ -352,6 +352,7 @@ export function mount(el, ctx, params = {}) {
     wrap.classList.toggle("is-math", isMath);
     clear(wrap);
     window.scrollTo(0, 0);
+    stage?.ready();
     put(
       header(),
       stage?.el,
