@@ -3,7 +3,18 @@
 import * as T from "../vendor/three-lite.js";
 
 // 立体のモデル（assets/models/<名前>.glb）がある絵。無い絵は、切り絵の板を立てる。
-const MODELS = new Set(["hero-p1-1", "hero-p2-1", "enemy-g3-kanji", "enemy-g3-math"]);
+const MODELS = new Set([
+  "hero-p1-1",
+  "hero-p2-1",
+  "enemy-g1-kanji",
+  "enemy-g1-math",
+  "enemy-g3-kanji",
+  "enemy-g3-math",
+  "boss-g1",
+  "boss-g3",
+]);
+// 立体化したままだと正面がばらばらなので、+z を向くように回す角度
+const TURN = { "enemy-g1-math": -1.57, "enemy-g1-kanji": 0.8, "boss-g1": 3.14, "boss-g3": 0.2 };
 
 const THEMES = {
   1: {
@@ -78,7 +89,10 @@ async function loadActor(names) {
     try {
       if (MODELS.has(name)) {
         const g = await gltf.loadAsync(`./assets/models/${name}.glb`);
-        const made = { solid: true, scene: g.scene };
+        const turned = new T.Group();
+        g.scene.rotation.y = TURN[name] ?? 0;
+        turned.add(g.scene);
+        const made = { solid: true, scene: turned };
         cache.set(name, made);
         return made;
       }

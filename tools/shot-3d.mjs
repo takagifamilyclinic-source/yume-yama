@@ -1,4 +1,4 @@
-// バトルの3Dを、問題を解きながら撮る（8818 で出してから）。
+// バトルの3Dを、問題を解きながら撮る（8818 で出してから）。BOSS=1 で ぬし戦にする。
 // 使い方: node tools/shot-3d.mjs 出力フォルダ [幅x高さ] [単元id] [p1|p2]
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ page.on("console", (m) => ["error", "warning"].includes(m.type()) && errors.push
 // こたえを知るために、いまの問題を外から見えるようにする（試験のときだけ）
 await page.route("**/js/ui/play.js", async (r) => {
   const t = readFileSync(new URL("../js/ui/play.js", import.meta.url), "utf8");
-  await r.fulfill({ contentType: "text/javascript", body: t.replace("const q = questions[index];", "const q = (window.__q = questions[index]);") });
+  await r.fulfill({ contentType: "text/javascript", body: t.replace("const q = questions[index];", "const q = (window.__q = questions[index]);").replace("Boolean(gate) ||", process.env.BOSS ? "true ||" : "Boolean(gate) ||") });
 });
 await page.goto((process.env.LIVE || "http://127.0.0.1:8818/") + (process.env.FLAT ? "?flat" : ""));
 await page.evaluate(
