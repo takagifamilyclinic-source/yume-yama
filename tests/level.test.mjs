@@ -54,6 +54,38 @@ test("単元が増えてrawが下がってもfloorで保つ", () => {
   assert.equal(levelOf(r, 10, b).level, 10);
 });
 
+test("足した単元（added）：手つかずでも今までの数え方より下がらず、できた分だけ必ず進む", () => {
+  const old = (u) => u.available && !u.added;
+  const before = (recs) => {
+    // 足す前の数え方（学年ごとの平均 × 10）
+    const by = {};
+    for (const u of UNITS.filter((x) => old(x) && ["math", "kanji"].includes(x.subject))) {
+      const g = (by[u.grade] ??= [0, 0]);
+      g[0] += recs[u.id] ? (recs[u.id].mastered ? 1 : 0.4) : 0;
+      g[1] += 1;
+    }
+    return Math.floor(Object.values(by).reduce((s, [a, n]) => s + (a / n) * 10, 0) + 1e-9);
+  };
+  const cases = [
+    recs((u) => old(u) && u.grade <= 2),
+    recs((u) => old(u) && u.grade <= 3, bronze),
+    recs((u) => old(u) && u.order % 3 === 0),
+    recs(old),
+  ];
+  for (const r of cases) assert.equal(levelOf(r).level, before(r));
+  // 新しい単元だけを1つずつ進めても、下がることは無い
+  let r = recs((u) => old(u) && u.grade <= 3, bronze);
+  let prev = levelOf(r).bySubject.math;
+  for (const u of UNITS.filter((x) => x.added)) {
+    r = { ...r, [u.id]: mastered };
+    const now = levelOf(r).bySubject.math;
+    assert.ok(now >= prev, u.id);
+    prev = now;
+  }
+  assert.ok(prev > levelOf(recs((u) => old(u) && u.grade <= 3, bronze)).bySubject.math);
+  assert.equal(levelOf(recs((u) => u.available)).level, 60);
+});
+
 test("衣装はLv5ごと", () => {
   assert.deepEqual(costumesUnlocked(14), []);
   assert.deepEqual(costumesUnlocked(15), ["c15"]);

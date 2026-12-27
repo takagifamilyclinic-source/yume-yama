@@ -44,7 +44,7 @@ function kanjiUnits() {
   return out;
 }
 
-// 理科・社会：手で作った4択の問題集（3・4年）。1問＝[もんだい, こたえ, [ちがう答え3つ], かいせつ]
+// 理科・社会：手で作った4択の問題集（3・4年）。1問＝[もんだい, こたえ, [ちがう答え3つ], かいせつ, 図（あれば）]
 const QUIZ_SETS = [
   ["rika", 3, RIKA_G3],
   ["rika", 4, RIKA_G4],
@@ -63,11 +63,13 @@ function quizUnits() {
         name: u.name,
         kana: u.kana,
         available: true,
-        items: u.items.map(([text, answer, wrong, explanation]) => ({
+        // 5つ目は 図：{fig} 見て 答える図／{pics:[正しい絵, ちがう絵3つ]} 絵を えらぶ／{show} 答えの あとに 見せる図
+        items: u.items.map(([text, answer, wrong, explanation, pic]) => ({
           text,
           answer,
           wrong,
           explanation,
+          ...pic,
         })),
         cosCode: null,
       });

@@ -75,7 +75,17 @@ for pid in ("p1", "p2"):
         im.save(f"{OUT}hero-{pid}-{n}.webp", quality=88, method=6)
         print("hero", pid, n, im.size)
 
-def split_sheet(file, names, hgt, pockets=True, prefix=""):
+def white_rim(im, px):
+    """白いふちが細い絵に、外側へ px だけ白を足す（ほかの敵の絵と太さをそろえる）。"""
+    big = Image.new("RGBA", (im.width + px * 2, im.height + px * 2), (0, 0, 0, 0))
+    big.paste(im, (px, px))
+    a = big.getchannel("A").filter(ImageFilter.MaxFilter(px * 2 + 1)).filter(ImageFilter.GaussianBlur(1))
+    out = Image.new("RGBA", big.size, (255, 255, 255, 0))
+    out.putalpha(a)
+    return Image.alpha_composite(out, big)
+
+
+def split_sheet(file, names, hgt, pockets=True, prefix="", rim=0):
     """横1列に並んだ絵を、左から順に names の名前で書き出す。"""
     sheet = key_out(Image.open(RAW + file))
     if pockets:
@@ -102,7 +112,8 @@ def split_sheet(file, names, hgt, pockets=True, prefix=""):
         print("  くっつきを切った:", file, cut)
     assert len(runs) == len(names), (file, runs)
     for name, (a, b) in zip(names, runs):
-        im = fit_h(trim(sheet.crop((a, 0, b, sheet.height))), hgt)
+        im = trim(sheet.crop((a, 0, b, sheet.height)))
+        im = fit_h(white_rim(im, rim) if rim else im, hgt)
         im.save(f"{OUT}{prefix}{name}.webp", quality=90, method=6)
         print(file, name, im.size)
 
@@ -114,15 +125,16 @@ SHEETS = [
     ("enemies-a.jpg", ["enemy-g1-math", "enemy-g1-kanji", "enemy-g2-math", "enemy-g2-kanji"], 300, True),
     ("enemies-b.jpg", ["enemy-g3-math", "enemy-g3-kanji", "enemy-g4-math", "enemy-g4-kanji"], 300, True),
     ("enemies-c.jpg", ["enemy-g5-math", "enemy-g5-kanji", "enemy-g6-math", "enemy-g6-kanji"], 300, True),
+    ("enemies-d.jpg", ["enemy-g3-rika", "enemy-g4-rika", "enemy-g3-shakai", "enemy-g4-shakai"], 300, True, 9),
     ("bosses-a.jpg", ["boss-g1", "boss-g2", "boss-g3"], 360, True),
     ("bosses-b.jpg", ["boss-g4", "boss-g5", "boss-g6"], 360, True),
     ("nakama-a.jpg", ["nakama-1", "nakama-2", "nakama-3", "nakama-4"], 260, True),
     ("nakama-b.jpg", ["nakama-5", "nakama-6", "nakama-7", "nakama-8"], 260, True),
     ("items.jpg", ["chest-closed", "chest-open", "shard"], 240, True),
 ]
-for file, names, hgt, pockets in SHEETS:
+for file, names, hgt, pockets, *rim in SHEETS:
     if os.path.exists(RAW + file):
-        split_sheet(file, names, hgt, pockets)
+        split_sheet(file, names, hgt, pockets, rim=rim[0] if rim else 0)
     else:
         print("（まだ無い）", file)
 

@@ -1,112 +1,99 @@
-// いしょう：レベル5ごとに手に入る衣装を着せ替える（第1段は色ちがいの仮の絵）
+// いしょう：レベル15ごとの 服と、ひかりのかけらで 来る なかま。左の台に いまの すがたが 立つ
 import { h } from "./dom.js";
 import { t } from "../strings.js";
-import { page } from "./common.js";
-import { heroEl } from "./hero.js";
-import {
-  levelOf,
-  costumesUnlocked,
-  COSTUME_EVERY,
-  MAX_COSTUMES,
-} from "../level.js";
+import { navBar } from "./common.js";
+import { heroEl, heroTier } from "./hero.js";
+import { stand } from "./stand.js";
+import { sfx } from "./sfx.js";
+import { levelOf, costumesUnlocked, COSTUME_EVERY, MAX_COSTUMES } from "../level.js";
 import { updateProfile } from "../state.js";
 import { companionView, COMPANION_COSTS } from "../daily.js";
 import { nakamaPic } from "./pic.js";
 
-const SHOW_AHEAD = 3; // まだの衣装を、いくつ先まで見せるか
-
 export function mount(el, ctx) {
-  const p = ctx.profile();
-  const g = p.grade;
-  const level = levelOf(p.units, p.levelFloor).level;
-  const owned = costumesUnlocked(level);
-  const ahead = Math.min(SHOW_AHEAD, MAX_COSTUMES - owned.length);
-  const locked = Array.from({ length: ahead }, (_, i) => {
-    const lv = (owned.length + i + 1) * COSTUME_EVERY;
-    return { id: `c${String(lv).padStart(2, "0")}`, lv };
-  });
+  const g = ctx.profile().grade;
+  const st = stand({ grade: g });
+  const panel = h("section", { class: "bk-panel" });
+  const root = h("div", { class: "world is-book is-isho" }, h("div", { class: "world-slot" }, st.el), panel, navBar(ctx, "isho"));
 
-  const card = (id, labelHtml) => {
-    const wearing = (p.costume ?? null) === id;
-    return h(
+  function place(instant) {
+    const W = root.clientWidth;
+    if (!W) return;
+    const side = panel.offsetLeft > W * 0.3;
+    st.frame({ x: 0, y: 0, w: side ? panel.offsetLeft : W, h: side ? root.clientHeight - 76 : Math.max(140, panel.offsetTop) }, instant);
+  }
+  function pose() {
+    const p = ctx.profile();
+    const n = p.companion ? Number(p.companion.slice(1)) : 0;
+    st.show({
+      cast: [
+        { names: [`hero-${p.id}-${heroTier(p.costume)}`, `hero-${p.id}-1`], height: 1.95, maxWidth: 2.2, x: n ? -0.3 : 0 },
+        ...(n ? [{ names: [`nakama-${n}`], height: 0.8, x: 0.82, z: 0.5 }] : []),
+      ],
+      grade: g,
+      flat: () => [heroEl(p.id, p.costume, 210), n ? nakamaPic(n, 96) : null],
+    });
+  }
+  st.on.tap = () => (st.hop(-2), sfx("ok"));
+
+  function change(patch) {
+    ctx.commit(updateProfile(ctx.state, ctx.profileId, patch));
+    sfx("win");
+    draw();
+    pose();
+  }
+  const locked = (html) =>
+    h(
       "div",
-      { class: "isho-card" + (wearing ? " is-wearing" : "") },
-      heroEl(p.id, id, 104),
-      h("span", { class: "isho-name", html: labelHtml }),
-      h("button", {
-        class: "big-btn" + (wearing ? "" : " primary"),
-        type: "button",
-        disabled: wearing,
-        html: t(wearing ? "isho.wearing" : "isho.wear", g),
-        onClick: () => {
-          ctx.commit(updateProfile(ctx.state, p.id, { costume: id }));
-          ctx.go("isho");
-        },
-      }),
+      { class: "isho-card is-locked" },
+      h("div", { class: "isho-lock", "aria-hidden": "true" }, h("span", { text: "?" })),
+      h("span", { class: "isho-name", html }),
     );
-  };
 
-  const cv = companionView(p.shards);
-  const nakama = COMPANION_COSTS.map((_, i) => {
-    const n = i + 1;
-    const id = `n${n}`;
-    if (n > cv.owned)
+  function draw() {
+    const p = ctx.profile();
+    const owned = costumesUnlocked(levelOf(p.units, p.levelFloor).level);
+    const cloth = (id, label) => {
+      const on = (p.costume ?? null) === id;
       return h(
-        "div",
-        { class: "isho-card is-locked" },
-        h("div", { class: "isho-lock", "aria-hidden": "true" }, h("span", { text: "?" })),
-        h("span", {
-          class: "isho-name",
-          html:
-            n === cv.owned + 1
-              ? t("nakama.next", g, { n: cv.need - cv.have })
-              : t("nakama.later", g),
-        }),
+        "button",
+        { class: "isho-card" + (on ? " is-wearing" : ""), type: "button", "aria-pressed": String(on), onClick: () => !on && change({ costume: id }) },
+        heroEl(p.id, id, 92),
+        h("span", { class: "isho-name", html: label }),
+        h("span", { class: "isho-state", html: t(on ? "isho.wearing" : "isho.wear", g) }),
       );
-    const taking = p.companion === id;
-    return h(
-      "div",
-      { class: "isho-card nakama-card" + (taking ? " is-wearing" : "") },
-      nakamaPic(n, 96),
-      h("button", {
-        class: "big-btn" + (taking ? "" : " primary"),
-        type: "button",
-        html: t(taking ? "nakama.leave" : "nakama.take", g),
-        onClick: () => {
-          ctx.commit(
-            updateProfile(ctx.state, p.id, { companion: taking ? null : id }),
-          );
-          ctx.go("isho");
-        },
-      }),
-      taking ? h("span", { class: "isho-name", html: t("nakama.taking", g) }) : null,
-    );
-  });
-
-  el.append(
-    page(
-      ctx,
-      "isho",
-      t("nav.isho", g),
+    };
+    const cv = companionView(p.shards);
+    const friend = (n) => {
+      const id = `n${n}`;
+      if (n > cv.owned) return locked(n === cv.owned + 1 ? t("nakama.next", g, { n: cv.need - cv.have }) : t("nakama.later", g));
+      const on = p.companion === id;
+      return h(
+        "button",
+        { class: "isho-card nakama-card" + (on ? " is-wearing" : ""), type: "button", "aria-pressed": String(on), onClick: () => change({ companion: on ? null : id }) },
+        nakamaPic(n, 84),
+        h("span", { class: "isho-state", html: t(on ? "nakama.taking" : "nakama.take", g) }),
+      );
+    };
+    panel.replaceChildren(
+      h("h2", { html: t("isho.cloth", g) }),
       h(
         "div",
         { class: "isho-list" },
-        card(null, t("isho.base", g)),
-        owned.map((id, i) => card(id, t("isho.name", g, { n: i + 1 }))),
-        locked.map(({ id, lv }) =>
-          h(
-            "div",
-            { class: "isho-card is-locked" },
-            h("div", { class: "isho-lock", "aria-hidden": "true" }, h("span", { text: "?" })),
-            h("span", {
-              class: "isho-name",
-              html: t("isho.locked", g, { lv }),
-            }),
-          ),
-        ),
+        cloth(null, t("isho.base", g)),
+        owned.map((id, i) => cloth(id, t("isho.name", g, { n: i + 1 }))),
+        Array.from({ length: MAX_COSTUMES - owned.length }, (_, i) => locked(t("isho.locked", g, { lv: (owned.length + i + 1) * COSTUME_EVERY }))),
       ),
       h("h2", { html: t("nakama.title", g) }),
-      h("div", { class: "isho-list" }, nakama),
-    ),
-  );
+      h("div", { class: "isho-list" }, COMPANION_COSTS.map((_, i) => friend(i + 1))),
+    );
+  }
+
+  el.append(root);
+  document.documentElement.classList.add("no-scroll");
+  draw();
+  pose();
+  place(true);
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => place()) : null;
+  ro?.observe(root);
 }

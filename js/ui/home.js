@@ -1,9 +1,10 @@
-// ホーム
+// ホーム。うしろは 山の けしき（主人公が いまいる マス）、その上に きょうの クエスト。
 import { h } from "./dom.js";
-import { t, unitLabel } from "../strings.js";
+import { t, unitLabel, softLabel } from "../strings.js";
 import { heroEl } from "./hero.js";
-import { page } from "./common.js";
+import { navBar } from "./common.js";
 import { gearButton } from "./gear.js";
+import { bgmButton } from "./bgm.js";
 import { levelOf, LEVEL_PER_GRADE } from "../level.js";
 import { rollDaily, gradeDue } from "../state.js";
 import {
@@ -14,10 +15,12 @@ import {
   MORE_SIZE,
 } from "../daily.js";
 import { nextGoldDate } from "../badge.js";
-import { chestPic, shardPic, nakamaPic } from "./pic.js";
+import { dueNotes, nextNoteIn, NOTE_SIZE } from "../notebook.js";
+import { chestPic, shardPic, nakamaPic, enemyPic } from "./pic.js";
 import { placementTargets } from "../placement.js";
 import { unitById, unitsOf, GRADES, subjectsFor } from "../units.js";
 import { coinsFor } from "../crane-link.js";
+import { fieldFor } from "./field.js";
 
 // ごほうびのクレーンゲーム（crane/）。クエストを終えた分だけコインがたまる。数えるのは crane-link.js
 function craneButton(ctx) {
@@ -32,40 +35,71 @@ function craneButton(ctx) {
   return h(
     "a",
     {
-      class: `crane-btn${coins > 0 ? " has" : ""}`,
+      class: `hm-btn hm-crane${coins > 0 ? " has" : ""}`,
       href: `./crane/?p=${encodeURIComponent(p.id)}`,
     },
-    h("span", { class: "crane-name", html: t("home.crane", g) }),
-    h("span", { class: "crane-coins" }, h("i", { class: "crane-coin" }), h("span", { html: t("home.craneCoins", g, { n: coins }) })),
-    coins > 0 ? null : h("span", { class: "crane-hint", html: t("home.craneHint", g) }),
+    h("i", { class: "crane-coin" }),
+    h(
+      "span",
+      { class: "hm-btn-body" },
+      h("b", { html: t("home.crane", g) }),
+      h("small", { html: coins > 0 ? t("home.craneCoins", g, { n: coins }) : t("home.craneNone", g) }),
+    ),
   );
 }
 
-function questCard(ctx, q, no) {
+// まちがいノート：きょう 出す分が あれば 目立たせる
+function noteButton(ctx) {
+  const p = ctx.profile();
+  const g = p.grade;
+  const due = dueNotes(p.notes, ctx.today()).length;
+  const wait = nextNoteIn(p.notes, ctx.today());
+  const n = Math.min(due, NOTE_SIZE);
+  return h(
+    "button",
+    {
+      class: "hm-btn hm-note" + (due ? " has" : ""),
+      type: "button",
+      disabled: !due,
+      onClick: () => ctx.go("play", { note: true }),
+    },
+    h("i", { class: "note-mark", "aria-hidden": "true" }),
+    h(
+      "span",
+      { class: "hm-btn-body" },
+      h("b", { html: t("note.title", g) }),
+      h("small", {
+        html: due ? t("note.due", g, { n }) : wait ? t("note.wait", g, { n: wait }) : t("note.none", g),
+      }),
+    ),
+  );
+}
+
+function questCard(ctx, q) {
   const p = ctx.profile();
   const g = p.grade;
   const unit = unitById(q.unitId);
   const gold = q.slot === "main" ? nextGoldDate(p.units[q.unitId]) : null;
-  const note =
-    q.slot === "main" && gold && gold <= ctx.today()
-      ? t("quest.boss", g)
-      : q.slot === "main" && p.daily.back
-        ? t("quest.back", g)
-        : null;
+  const boss = Boolean(q.slot === "main" && gold && gold <= ctx.today());
+  const note = boss
+    ? t("quest.boss", g)
+    : q.slot === "main" && p.daily.back
+      ? t("quest.back", g)
+      : null;
   return h(
     "button",
     {
-      class: `quest-card quest-${q.slot}` + (q.done ? " is-done" : ""),
+      class: `quest-card quest-${q.slot}` + (q.done ? " is-done" : "") + (boss ? " is-boss" : ""),
       type: "button",
       onClick: () =>
         ctx.go("play", { unitId: q.unitId, quest: q.slot, n: q.n }),
     },
-    h("span", { class: "quest-no", text: q.done ? "✔" : String(no) }),
+    h("span", { class: "quest-pic" }, enemyPic(unit.grade, unit.subject, boss, 62)),
     h(
       "span",
       { class: "quest-body" },
       h("span", { class: "quest-kind", html: t(`quest.${q.slot}`, g) }),
-      h("span", { class: "quest-unit", text: unitLabel(unit, g) }),
+      h("span", { class: "quest-unit", text: softLabel(unitLabel(unit, g)) }),
       note ? h("span", { class: "quest-note", html: note }) : null,
     ),
     h("span", {
@@ -91,12 +125,12 @@ function moreCard(ctx) {
       onClick: () =>
         ctx.go("play", { unitId: unit.id, quest: "more", n: MORE_SIZE }),
     },
-    h("span", { class: "quest-no", text: "+" }),
+    h("span", { class: "quest-pic" }, enemyPic(unit.grade, unit.subject, false, 62)),
     h(
       "span",
       { class: "quest-body" },
       h("span", { class: "quest-kind", html: t("quest.more", g) }),
-      h("span", { class: "quest-unit", text: unitLabel(unit, g) }),
+      h("span", { class: "quest-unit", text: softLabel(unitLabel(unit, g)) }),
       h("span", {
         class: "quest-note",
         html:
@@ -117,12 +151,20 @@ function questSection(ctx) {
   const cv = companionView(p.shards);
   return h(
     "section",
-    { class: "quests" },
+    { class: "hm-panel" },
     gradeDue(p, ctx.today())
       ? h("p", {
           class: "grade-note",
           role: "status",
           html: t("home.gradeAsk", g),
+        })
+      : null,
+    placementTargets(p).length > 0
+      ? h("button", {
+          class: "hm-check",
+          type: "button",
+          html: t("home.placement", g),
+          onClick: () => ctx.go("pick", { placement: true }),
         })
       : null,
     h(
@@ -143,7 +185,7 @@ function questSection(ctx) {
           })
         : null,
     ),
-    p.daily.quests.map((q, i) => questCard(ctx, q, i + 1)),
+    p.daily.quests.map((q) => questCard(ctx, q)),
     p.daily.chest ? moreCard(ctx) : null,
     h(
       "div",
@@ -184,10 +226,7 @@ function questSection(ctx) {
   );
 }
 
-export function mount(el, ctx) {
-  // その日の最初に開いたとき、クエストを決めて保存する
-  const rolled = rollDaily(ctx.state, ctx.profileId, ctx.today());
-  if (rolled !== ctx.state) ctx.commit(rolled);
+function meCard(ctx) {
   const p = ctx.profile();
   const g = p.grade;
   const lv = levelOf(p.units, p.levelFloor);
@@ -196,90 +235,112 @@ export function mount(el, ctx) {
     GRADES.filter(
       (gr) => gr <= Math.min(6, g + 1) && unitsOf(gr, sub).some((u) => u.available),
     ).length * LEVEL_PER_GRADE;
-  const hasPlacement = placementTargets(p).length > 0;
-
-  el.append(
-    page(
-      ctx,
-      "home",
-      null,
-      h(
-        "section",
-        { class: "home-top" },
-        h(
+  return h(
+    "section",
+    { class: "hm-me" },
+    h(
+      "div",
+      { class: "hm-me-top" },
+      h("span", { class: "hm-lv" }, h("small", { html: t("home.level", g) }), h("b", { text: String(lv.level) })),
+      h("span", { class: "hm-name", text: p.name }),
+    ),
+    h(
+      "div",
+      { class: "hm-bars" },
+      subjectsFor(g).map((sub) => {
+        const max = barMaxOf(sub) || 1;
+        const v = lv.bySubject[sub] ?? 0;
+        return h(
           "div",
-          { class: "home-stage" },
-          h("img", {
-            class: "backdrop",
-            alt: "",
-            src: "./assets/bg-home.webp",
-          }),
-          heroEl(p.id, p.costume, 132),
-          p.companion
-            ? h(
-                "div",
-                { class: "home-nakama" },
-                nakamaPic(Number(p.companion.slice(1)), 64),
-              )
-            : null,
-        ),
-        h(
-          "div",
-          { class: "home-status" },
-          h("div", { class: "home-name", text: p.name }),
+          { class: "bar-row" },
+          h("span", { class: "bar-label", html: t(`subject.${sub}`, g) }),
           h(
-            "div",
-            { class: "level" },
-            h("span", { class: "level-label", html: t("home.level", g) }),
-            h("span", { class: "level-num", text: String(lv.level) }),
+            "span",
+            { class: "bar", role: "img", "aria-label": `${v} / ${max}` },
+            h("span", { class: `bar-fill bar-${sub}`, style: `width:${Math.min(100, (v / max) * 100)}%` }),
           ),
-          subjectsFor(g).map((sub) => {
-            const barMax = barMaxOf(sub) || 1;
-            return h(
-              "div",
-              { class: "bar-row" },
-              h("span", { class: "bar-label", html: t(`subject.${sub}`, g) }),
-              h(
-                "span",
-                {
-                  class: "bar",
-                  role: "img",
-                  "aria-label": `${lv.bySubject[sub] ?? 0} / ${barMax}`,
-                },
-                h("span", {
-                  class: `bar-fill bar-${sub}`,
-                  style: `width:${Math.min(100, ((lv.bySubject[sub] ?? 0) / barMax) * 100)}%`,
-                }),
-              ),
-              h("span", { class: "bar-num", text: String(lv.bySubject[sub] ?? 0) }),
-            );
-          }),
-        ),
-      ),
-      hasPlacement
-        ? h("button", {
-            class: "banner",
-            type: "button",
-            html: t("home.placement", g),
-            onClick: () => ctx.go("pick", { placement: true }),
-          })
-        : null,
-      questSection(ctx),
-      craneButton(ctx),
-      h(
-        "div",
-        { class: "home-foot" },
-        h("button", {
-          class: "link-btn",
-          type: "button",
-          html: t("home.switch", g),
-          onClick: () => {
-            ctx.setProfile(null);
-            ctx.go("profiles");
-          },
-        }),
-        gearButton(ctx),
-      ),
+          h("span", { class: "bar-num", text: String(v) }),
+        );
+      }),
+    ),
+    h(
+      "div",
+      { class: "hm-me-foot" },
+      h("button", {
+        class: "hm-switch",
+        type: "button",
+        html: t("home.switch", g),
+        onClick: () => {
+          ctx.setProfile(null);
+          ctx.go("profiles");
+        },
+      }),
+      bgmButton(),
+      gearButton(ctx),
     ),
   );
+}
+
+export function mount(el, ctx) {
+  // その日の最初に開いたとき、クエストを決めて保存する
+  const rolled = rollDaily(ctx.state, ctx.profileId, ctx.today());
+  if (rolled !== ctx.state) ctx.commit(rolled);
+  const p = ctx.profile();
+  const f = fieldFor(ctx, "math");
+  const slot = h("div", { class: "world-slot" }, f.el);
+  const panel = questSection(ctx);
+  const me = meCard(ctx);
+  const side = h("div", { class: "hm-side" }, noteButton(ctx), craneButton(ctx));
+  const root = h(
+    "div",
+    { class: "world is-home" },
+    slot,
+    me,
+    side,
+    panel,
+    navBar(ctx, "home"),
+  );
+  el.append(root);
+  document.documentElement.classList.add("no-scroll");
+
+  // 主人公は、紙に かくれない所（左・上）に 立つ
+  const rect = () => {
+    const W = root.clientWidth;
+    const H = root.clientHeight;
+    const x = panel.offsetLeft;
+    const nav = 70;
+    if (x > W * 0.3) return { x: 0, y: 40, w: x, h: H - nav - 40 };
+    const l = me.offsetLeft + me.offsetWidth;
+    const r = side.offsetLeft;
+    const bottom = panel.offsetTop;
+    if (r - l > 190) return { x: l, y: 10, w: r - l, h: Math.max(120, bottom - 10) };
+    const top = Math.max(me.offsetTop + me.offsetHeight, side.offsetTop + side.offsetHeight) - 24;
+    return { x: 0, y: top, w: W, h: Math.max(110, bottom - top) };
+  };
+  const seen = f.view;
+  f.ready.then((v) => {
+    if (!root.isConnected) return;
+    if (!v) {
+      // 3Dが 使えない端末：絵の けしきと 主人公
+      root.classList.add("is-flat");
+      f.el.replaceChildren(
+        h(
+          "div",
+          { class: "hm-flat" },
+          heroEl(p.id, p.costume, 190),
+          p.companion ? nakamaPic(Number(p.companion.slice(1)), 84) : null,
+        ),
+      );
+      return;
+    }
+    v.on.pick = null;
+    v.on.zone = null;
+    v.frame(rect(), !seen);
+    v.mode("home", !seen);
+    v.goTo(f.here, !seen);
+    slot.addEventListener("click", () => v.hop());
+  });
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => f.view?.frame(rect())) : null;
+  ro?.observe(root);
+  ro?.observe(panel);
 }

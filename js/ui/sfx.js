@@ -5,6 +5,19 @@ const MODES = ["loud", "soft", "off"];
 const VOLUME = { loud: 0.22, soft: 0.09, off: 0 };
 let ac = null;
 
+// 音の 道具は 1つだけ（曲 js/ui/bgm.js と いっしょに 使う）。make … まだ 無ければ 作る
+export function audioContext(make = false) {
+  if (!ac && make) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ac = new AC();
+    } catch {
+      /* 音が 出せない 端末でも 遊べる */
+    }
+  }
+  return ac;
+}
+
 export function audioMode() {
   try {
     const v = localStorage.getItem(KEY);
@@ -36,9 +49,7 @@ export function sfx(name) {
   const tune = TUNES[name];
   if (!vol || !tune) return;
   try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ac ??= new AC();
+    if (!audioContext(true)) return;
     if (ac.state === "suspended") ac.resume();
     const t0 = ac.currentTime + 0.01;
     for (const [freq, at, len] of tune) {

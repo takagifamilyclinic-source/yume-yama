@@ -17,6 +17,7 @@ import * as zukan from "./ui/zukan.js";
 import * as yama from "./ui/yama.js";
 import * as isho from "./ui/isho.js";
 import * as parent from "./ui/parent.js";
+import { music } from "./ui/bgm.js";
 
 const ROUTES = { profiles, home, pick, play, zukan, yama, isho, parent };
 
@@ -83,16 +84,33 @@ function render(route, params) {
   // プロフィールを選ぶ前は、選ぶ画面と親ページだけ
   const target =
     !ctx.profile() && mod !== parent && mod !== profiles ? profiles : mod;
+  if (fresh && target === profiles) return location.reload();
   clear(root);
+  document.documentElement.classList.remove("no-scroll"); // 画面いっぱいの 画面が 自分で つける
   window.scrollTo(0, 0);
-  shown = { home: target === home, day: ctx.today() };
+  shown = {
+    home: target === home,
+    title: target === profiles,
+    busy: target === play || target === parent,
+    day: ctx.today(),
+  };
+  // 曲：おうちの人のページでは 鳴らさない。問題を とく画面は、画面の ほうで えらぶ
+  if (target !== play) music(target === parent ? null : "yama");
   target.mount(root, ctx, params);
 }
 
 // ホームを開いたまま日付が変わったら、もどってきたときにその日のクエストへ作り直す
-let shown = { home: false, day: null };
+let shown = { home: false, title: false, busy: false, day: null };
+// 新しい版が 届いたか。問題を といて いる とちゅうでは 入れかえない
+let fresh = false;
+let checkedAt = Date.now();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
+  if (fresh && !shown.busy) return location.reload();
+  if (Date.now() - checkedAt > 3600e3) {
+    checkedAt = Date.now();
+    navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
+  }
   if (shown.home && shown.day !== ctx.today()) render("home", {});
 });
 
@@ -112,5 +130,12 @@ try {
 }
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {
+  // はじめて 開いたとき（まだ 何も たくわえて いない）は、入れかえに 数えない
+  const had = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!had) return;
+    fresh = true;
+    if (shown.title) location.reload();
+  });
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }

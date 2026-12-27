@@ -1,4 +1,5 @@
 // テスト用の小さな道具
+import { existsSync, readFileSync } from "node:fs";
 export function seeded(seed) {
   let a = seed >>> 0;
   return () => {
@@ -19,3 +20,8 @@ export function fakeStorage(initial = {}) {
     _map: m,
   };
 }
+
+// 公開しては いけない 言葉（住んでいる所・名前）。一覧そのものも 公開しないので、手元だけの ファイルに 置く
+export const himitsuWords = existsSync(new URL("./himitsu.local.json", import.meta.url))
+  ? JSON.parse(readFileSync(new URL("./himitsu.local.json", import.meta.url), "utf8"))
+  : null;

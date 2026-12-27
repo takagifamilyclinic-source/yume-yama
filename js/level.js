@@ -16,17 +16,27 @@ export const COSTUME_EVERY = 15;
 export const MAX_COSTUMES = 3;
 
 // 学年ごとに「解ける単元の点の平均 × 10」を足す。じゅんびちゅうは分母に入れない。
+// あとから足した単元（added）は、もとの単元の平均 a の「のこり（1 − a）」を うめる形で 数える。
+//   → 単元が ふえても 今までのレベルは下がらず、新しい単元が できた分だけ 必ず 進み、上限は 10 のまま。
 function rawLevel(records, units) {
   const byGrade = new Map();
   for (const u of units) {
     if (!u.available) continue;
-    const g = byGrade.get(u.grade) ?? { sum: 0, n: 0 };
-    g.sum += POINTS[badgeOf(records[u.id]).badge];
-    g.n += 1;
+    const g = byGrade.get(u.grade) ?? { old: 0, n: 0, added: 0, all: 0 };
+    const pt = POINTS[badgeOf(records[u.id]).badge];
+    g.all += 1;
+    if (u.added) g.added += pt;
+    else {
+      g.old += pt;
+      g.n += 1;
+    }
     byGrade.set(u.grade, g);
   }
   let total = 0;
-  for (const g of byGrade.values()) total += (g.sum / g.n) * LEVEL_PER_GRADE;
+  for (const g of byGrade.values()) {
+    const a = g.n ? g.old / g.n : 0;
+    total += (a + ((1 - a) * g.added) / g.all) * LEVEL_PER_GRADE;
+  }
   // 0.1+0.2 のような誤差で切り捨てがずれないよう、わずかに足してから切り捨てる
   return Math.floor(total + 1e-9);
 }

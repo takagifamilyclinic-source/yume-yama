@@ -39,6 +39,7 @@
 | enemies-a | orange jelly blob wearing a tiny acorn cap / purple ink-drop creature holding a small paintbrush / round blue bird creature wearing a necklace of wooden abacus beads / pink paper-lantern ghost creature with a little tassel | enemy-g1-math, enemy-g1-kanji, enemy-g2-math, enemy-g2-kanji |
 | enemies-b | red crab creature with a square shell / walking old brown book creature with little legs and big eyes / yellow clockwork ball robot with small gears / navy blue owl creature wearing a scholar cap and holding a rolled scroll | enemy-g3-math, enemy-g3-kanji, enemy-g4-math, enemy-g4-kanji |
 | enemies-c | light blue crystal golem pup made of geometric shapes / white fox spirit with red markings and an ink brush tail / small purple dragon hatchling with star patterns / little armored tanuki holding a big writing brush like a spear | enemy-g5-math, enemy-g5-kanji, enemy-g6-math, enemy-g6-kanji |
+| enemies-d（2026-12-26・理科と社会） | a small firefly whose belly is a glowing light bulb / a water-drop creature with an ice crown and a puff of steam / a peach-pink snail carrying a tiny town on its shell / a round taiko drum creature with drumsticks | enemy-g3-rika, enemy-g4-rika, enemy-g3-shakai, enemy-g4-shakai |
 | bosses-a（3体・"larger boss monsters, each wearing a small golden crown"） | king orange jelly blob / big round blue rock golem with crystals / giant red mushroom king with a cape | boss-g1, boss-g2, boss-g3 |
 | bosses-b（3体・同上） | big brown bear forest guardian in wooden armor / grey-purple storm cloud giant with lightning horns / majestic golden-white mountain dragon in cute chibi proportions | boss-g4, boss-g5, boss-g6 |
 | nakama-a（"small cute animal companions", 右向き） | yellow chick with a tiny backpack / white rabbit with a blue scarf / orange squirrel holding an acorn / small blue bird with goggles | nakama-1〜4 |
@@ -46,3 +47,12 @@
 | items（3つ・"game item icons"） | closed wooden treasure chest with gold trim / the same chest open with golden light inside / glowing light-blue crystal shard | chest-closed, chest-open, shard |
 
 絵がまだ無いものは、アプリの中では丸い顔の簡単な絵で出る。絵を置いたら `python tools/make_art.py` → `python tools/mk_sw.py 新しい版`。
+
+## 立体の もとに する 人形の絵（2026-12-26）
+
+1体ずつ、白い背景で作る。`tools/model-pipeline.py`（Hugging Face の無料デモ）で立体にする。元絵は `.superpowers/art-raw/toy-*.jpg`。
+
+> Create an image. A cute soft vinyl toy figurine of （見た目）. Chunky rounded solid shapes, three-quarter front view, single object centered, plain white background, soft studio lighting, no text. Square 1:1.
+
+- `toy-g3-rika`：a round firefly whose belly is a glowing yellow light bulb, golden-brown striped body, two short thick cream wings, two antennae with small round tips, big friendly eyes
+- `toy-g3-shakai`：a peach-colored snail whose shell is a tiny toy town with small houses, red and blue roofs and one tower, short thick eye stalks with small round tips, big friendly smile

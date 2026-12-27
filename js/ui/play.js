@@ -1,9 +1,14 @@
-// もんだいを解く画面。途中でやめたら記録しない。
+// もんだいを解く画面（画面いっぱい）。途中でやめたら記録しない。
 //   {unitId}                 … 単元の挑戦（10問・バッジが動く）
 //   {unitId, quest, n}       … きょうのクエスト（n=5 の回はバッジを動かさない）
 //   {gate:{grade,subject}}   … 関門（地図のしるしだけ）
+//   {note:true}              … まちがいノート（きょう 出す分）
 //   {placement:{grade,subject}} … はじめのチェック（バトルにしない）
-import { h, clear } from "./dom.js";
+//
+// 画面の だんかい（.pl の data-mode）
+//   ask … 問題の紙と 答える所が 出ている ／ cine … 紙が よけて たたかいが 画面いっぱい
+//   told … せつめい ／ end … けっか
+import { h } from "./dom.js";
 import {
   t,
   unitLabel,
@@ -14,21 +19,33 @@ import { badgeChip } from "./common.js";
 import {
   buildUnitSession,
   buildGateSession,
+  buildNoteSession,
   retryQuestion,
 } from "../session.js";
+import { judge, answerText } from "../answer.js";
+import { bunText } from "../kanji-bun.js";
+import { dueNotes, NOTE_SIZE } from "../notebook.js";
 import { battleStage } from "./battle.js";
-import { chestPic, shardPic, nakamaPic } from "./pic.js";
+import { chestPic, shardPic, nakamaPic, enemyPic } from "./pic.js";
 import { sfx } from "./sfx.js";
+import { music, mood, bgmButton } from "./bgm.js";
 import { memoPad } from "./memo.js";
+import { figHTML } from "./fig.js";
+import { rich } from "./rich.js";
+import { bunHTML, stepView, speakText } from "./bun-view.js";
+import { speak, hush } from "./yomiage.js";
+import { numberPad, choicePad } from "./pads.js";
 import { companionView, pickMore, MORE_REWARDS } from "../daily.js";
 import { buildPlacement, applyPlacement } from "../placement.js";
 import {
   recordTry,
+  recordStudy,
   completeQuest,
   completeMore,
   setGate,
   recordFreeStudy,
   freeStudyResult,
+  beatFoe,
   WIN_RATE,
   GATE_RATE,
 } from "../state.js";
@@ -36,9 +53,13 @@ import { coinsFor } from "../crane-link.js";
 import { badgeOf, nextGoldDate, silverDates } from "../badge.js";
 import { levelOf } from "../level.js";
 import { unitById } from "../units.js";
+import { enemyOf } from "../enemies.js";
 
+const SPEAKER =
+  '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 9.2h3.6L12.6 5v14l-5-4.2H4z" fill="currentColor"/><path d="M15.6 8.6a4.8 4.8 0 0 1 0 6.8M18.2 6a8.4 8.4 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const RANK = ["none", "tried", "weak", "bronze", "silver", "mastered", "gold"];
-const MAX_DIGITS = 12;
+const MEDALS = new Set(["bronze", "silver", "gold", "mastered"]);
+const MAX_THINK = 120; // 1問に 数える時間の 上限（秒）。おきっぱなしを 数えない
 
 // いまのバッジから、次に要ることを文にする（バッジずかんでも使う）
 export function needText(rec, grade, todayStr) {
@@ -59,7 +80,7 @@ export function needText(rec, grade, todayStr) {
 }
 
 // けっかに出す、クレーンのコインの1行。before＝解く前の数
-function coinLine(ctx, before, why, isCheck = false) {
+function coinLine(ctx, before, why, half = false) {
   const g = ctx.profile().grade;
   const got = coinsNow(ctx) - before;
   const line = (key, vars) =>
@@ -71,7 +92,7 @@ function coinLine(ctx, before, why, isCheck = false) {
     );
   if (got > 0) return line("coin.get", { n: got });
   if (why === "same") return line("coin.same");
-  if (why === "low") return line(isCheck ? "coin.lowCheck" : "coin.low");
+  if (why === "low") return line(half ? "coin.lowCheck" : "coin.low");
   return why === "ok" ? line("coin.full") : null;
 }
 function coinsNow(ctx) {
@@ -86,314 +107,429 @@ export function mount(el, ctx, params = {}) {
   const p = ctx.profile();
   const g = p.grade;
   const isPlacement = Boolean(params.placement);
-
+  const isNote = Boolean(params.note);
   const gate = params.gate ?? null;
   const questSlot = params.quest ?? null;
   // 宝箱のあとの「つづき」（10問・バッジも動く）
   const isMore = questSlot === "more";
-  // 算数の問題には 計算メモ（ます目の 紙）を 出す
-  const isMath =
-    (params.placement?.subject ??
-      params.gate?.subject ??
-      unitById(params.unitId)?.subject) === "math";
   const size = questSlot && params.n === 5 ? 5 : 10;
+  const today = ctx.today();
   let questions;
   try {
     questions = isPlacement
       ? buildPlacement(params.placement.grade, params.placement.subject)
-      : gate
-        ? buildGateSession(gate.grade, gate.subject)
-        : buildUnitSession(params.unitId, size);
+      : isNote
+        ? buildNoteSession(dueNotes(p.notes, today).slice(0, NOTE_SIZE))
+        : gate
+          ? buildGateSession(gate.grade, gate.subject)
+          : buildUnitSession(params.unitId, size);
+    if (!questions.length) throw new Error("問題が無い");
   } catch {
-    ctx.go("pick");
+    ctx.go(isNote ? "home" : "pick");
     return;
   }
-  const unit = isPlacement || gate ? null : unitById(params.unitId);
-  const results = []; // {unitId, ok}（まちがい直しは入れない）
+  const unit = isPlacement || gate || isNote ? null : unitById(params.unitId);
+  const results = []; // {unitId, k, ok}（まちがい直しは入れない）
   const wrongs = [];
   const mainTotal = questions.length;
   let retryAdded = false;
   let fixed = 0;
   let index = 0;
+  let spent = 0; // 考えていた時間（秒）
+  let shownAt = 0;
 
   // 金バッジに挑戦できる回と関門は「ぬし」
   const goldDay = unit ? nextGoldDate(p.units[unit.id]) : null;
   const isBoss =
-    Boolean(gate) || (size === 10 && !!goldDay && goldDay <= ctx.today());
-  const stage = isPlacement
+    Boolean(gate) || (size === 10 && !!goldDay && goldDay <= today);
+  const first = unitById(questions[0].unitId);
+  const foe = isPlacement
     ? null
-    : battleStage(p, {
-        grade: gate ? gate.grade : unit.grade,
-        subject: gate ? gate.subject : unit.subject,
-        boss: isBoss,
-        total: mainTotal,
-      });
-  const backTo = questSlot ? "home" : "pick";
+    : { grade: gate ? gate.grade : first.grade, subject: gate ? gate.subject : first.subject, boss: isBoss };
+  const stage = foe ? battleStage(p, { ...foe, total: mainTotal }) : null;
+  const backTo = questSlot || isNote ? "home" : "pick";
   const backParams = gate
     ? { subject: gate.subject }
     : unit
       ? { subject: unit.subject }
       : {};
 
-  const wrap = h("div", { class: "page page-play" });
-  el.append(wrap);
-  // null を文字として足してしまわないよう、空の要素を除いてから足す
-  const put = (...kids) => wrap.append(...kids.flat(Infinity).filter(Boolean));
-
-  const title = isPlacement
+  // ---- 画面の 骨組み（1回だけ 作り、問題ごとに 中身だけ 入れかえる）----
+  const titleHtml = isPlacement
     ? t("placement.item", g, {
         g: params.placement.grade,
         s: t(`subject.${params.placement.subject}`, g),
       })
     : gate
       ? t("map.gate", g, { g: gate.grade })
+      : isNote
+        ? t("note.title", g)
+        : escapeText(unitLabel(unit, g));
+  const count = h("span", { class: "pl-count" });
+  const quitNote = h("p", { class: "pl-quit-note", role: "status" });
+  let armed = false;
+  const quit = h("button", {
+    class: "pl-quit",
+    type: "button",
+    html: t("play.quit", g),
+    onClick: () => {
+      if (!armed) {
+        armed = true;
+        quit.classList.add("is-armed");
+        quitNote.innerHTML = t("play.quitConfirm", g);
+        return;
+      }
+      ctx.go(isPlacement ? "home" : backTo, backParams);
+    },
+  });
+  const memoBtn = h("button", {
+    class: "pl-memo-btn",
+    type: "button",
+    html: t("play.memo", g),
+    onClick: () => root.classList.toggle("is-memo"),
+  });
+  const bar = h(
+    "header",
+    { class: "pl-bar" },
+    quit,
+    h("span", { class: "pl-unit", html: titleHtml }),
+    count,
+    memoBtn,
+    bgmButton(),
+  );
+  const win = h("div", { class: "pl-win", "aria-hidden": "true" });
+  const paper = h("section", { class: "pl-q" });
+  const right = h("section", { class: "pl-right" });
+  const tell = h("section", { class: "pl-tell", role: "status" });
+  const root = h(
+    "div",
+    { class: "pl" + (stage ? "" : " is-quiet") },
+    stage?.el,
+    win,
+    paper,
+    right,
+    tell,
+    bar,
+    quitNote,
+  );
+  el.append(root);
+  // うしろの ページは 動かさない
+  document.documentElement.classList.add("no-scroll");
+
+  // 2人が立つ「まど」の場所を 舞台に 伝える。
+  // 紙が 右がわに あれば その左、下に あれば その上が「まど」
+  let card = null; // けっかの紙
+  function frame(instant = false) {
+    if (!stage || !root.isConnected) return;
+    const a = root.getBoundingClientRect();
+    if (!a.width) return;
+    const top = bar.isConnected ? 56 : 0;
+    const m = root.dataset.mode;
+    const sheet = m === "told" ? tell : m === "end" ? card : null;
+    let r;
+    if (m === "cine") r = { x: 0, y: 0, w: a.width, h: a.height };
+    else if (sheet) {
+      // transform（すべりこみ）の 影響を うけない 場所で はかる
+      const x = sheet.offsetLeft;
+      const y = sheet.offsetTop;
+      r =
+        x > a.width * 0.3
+          ? { x: 0, y: top, w: x, h: a.height - top }
+          : { x: 0, y: top, w: a.width, h: y - top };
+    } else {
+      const b = win.getBoundingClientRect();
+      r = { x: b.left - a.left, y: b.top - a.top, w: b.width, h: b.height };
+    }
+    // せつめいの 紙が 画面を おおう ときは、うごかさず、名前も けす（上の ボタンと 重なる）
+    const cover = m === "told" && r.h <= 96;
+    root.classList.toggle("is-cover", cover);
+    if (!cover && r.w > 60 && r.h > 40) stage.frame(r, instant);
+  }
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => frame()) : null;
+  ro?.observe(root);
+  ro?.observe(win);
+  function mode(m) {
+    root.dataset.mode = m;
+    // 考える あいだは 伴奏だけ。たたかいの 場面で、うたと たいこが 入る
+    if (stage && m !== "end") mood(m === "cine" ? "full" : "think");
+    frame();
+  }
+
+  // ---- 時間さで 動かすもの。画面を さわると とばせる ----
+  let skip = null;
+  function wait(ms, fn) {
+    const id = setTimeout(run, ms);
+    function run() {
+      clearTimeout(id);
+      if (skip === run) skip = null;
+      if (root.isConnected) fn();
+    }
+    skip = run;
+  }
+  root.addEventListener("pointerdown", (e) => {
+    if (root.dataset.mode === "cine" && !e.target.closest("button")) skip?.();
+  });
+
+  // ---- キーボード（Macで あそぶとき）----
+  let keys = null; // いまの 画面が うける キー
+  function onKey(e) {
+    if (!root.isConnected) {
+      document.removeEventListener("keydown", onKey);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    if (keys?.(e)) e.preventDefault();
+  }
+  document.addEventListener("keydown", onKey);
+
+  // ---- せつめい ----
+  const stepsOf = (q) =>
+    q.steps ?? (q.explanation ? [q.explanation] : []);
+  const stepEl = (st, i, many) =>
+    h(
+      "li",
+      { class: "step" },
+      many ? h("span", { class: "step-no", text: String(i + 1) }) : null,
+      h(
+        "div",
+        { class: "step-body" },
+        h("p", { html: rich(typeof st === "string" ? st : st.text, { ruby: !st.kanji }) }),
+        typeof st === "object" && st.fig
+          ? h("div", { class: "step-fig", html: figHTML(st.fig) })
+          : null,
+        typeof st === "object" && (st.parts || st.pair || st.bun)
+          ? h("div", { class: "step-bun", html: stepView(st) })
+          : null,
+      ),
+    );
+
+  function advance() {
+    // 本番の最後で まちがいが 残っていれば、「まちがい直し」が 続く
+    index += 1;
+    if (index >= questions.length && !isPlacement && !retryAdded && wrongs.length) {
+      retryAdded = true;
+      questions.push(...wrongs.map((w) => retryQuestion(w)));
+    }
+    if (index >= questions.length) finish();
+    else drawQuestion();
+  }
+
+  // 漢字の 問題は、ふりがなを 自動で つけない（答えが 見えて しまう）
+  const word = (q, s) => rich(s, { ruby: !q.bun });
+  const speaker = (q) =>
+    q.bun
+      ? h("button", {
+          class: "pl-speak",
+          type: "button",
+          "aria-label": "よみあげる",
+          html: SPEAKER,
+          onClick: (e) => {
+            e.stopPropagation();
+            speak(speakText(q.bun));
+          },
+        })
       : null;
 
-  function header() {
-    let armed = false;
-    const note = h("p", { class: "quit-note", role: "status" });
-    const quit = h("button", {
-      class: "link-btn",
-      type: "button",
-      html: t("play.quit", g),
-      onClick: () => {
-        if (!armed) {
-          armed = true;
-          note.innerHTML = t("play.quitConfirm", g);
-          return;
-        }
-        ctx.go(isPlacement ? "home" : backTo, backParams);
-      },
-    });
-    return h(
-      "header",
-      { class: "play-head" },
-      h(
-        "div",
-        { class: "play-head-row" },
-        title
-          ? h("span", { class: "play-unit", html: title })
-          : h("span", { class: "play-unit", text: unitLabel(unit, g) }),
-        questions[index].retry
-          ? h("span", { class: "play-count is-fix", html: t("battle.fix", g) })
-          : h("span", {
-              class: "play-count",
-              html: t("play.count", g, { i: index + 1, n: mainTotal }),
-            }),
-        quit,
-      ),
-      h(
-        "div",
-        { class: "progress", "aria-hidden": "true" },
-        h("span", {
-          class: "progress-fill",
-          style: `width:${(Math.min(index, mainTotal) / mainTotal) * 100}%`,
-        }),
-      ),
-      note,
-    );
-  }
-
-  function feedback(q, ok) {
-    // 本番の最後でまちがいが残っていれば、このあと「まちがい直し」が続く
-    const willRetry = !isPlacement && !retryAdded && wrongs.length > 0;
-    const isLast = index === questions.length - 1 && !willRetry;
+  function tellAnswer(q, ok, mine, value) {
+    const more = !isPlacement && !retryAdded && wrongs.length > 0;
+    const isLast = index === questions.length - 1 && !more;
+    const steps = stepsOf(q).slice();
+    // えらんだ まちがいに 合わせた ひとことは、2ばん目に
+    const why = q.why?.[value];
+    if (!ok && why) steps.splice(1, 0, why);
     const next = h("button", {
-      class: "big-btn primary",
+      class: "big-btn primary tell-next",
       type: "button",
       html: t(isLast ? "play.finish" : "play.nextq", g),
-      onClick: () => {
-        index += 1;
-        if (index >= questions.length && willRetry) {
-          retryAdded = true;
-          questions.push(...wrongs.map((w) => retryQuestion(w)));
-        }
-        if (index >= questions.length) finish();
-        else drawQuestion();
+      onClick: (e) => {
+        e.stopPropagation();
+        go();
       },
     });
-    const box = h(
-      "div",
-      { class: "feedback " + (ok ? "is-ok" : "is-ng"), role: "status" },
-      h("p", {
-        class: "feedback-head",
-        html: (ok ? "○ " : "✕ ") + t(ok ? "play.ok" : "play.ng", g),
-      }),
-      ok
-        ? null
-        : h("p", {
-            class: "feedback-answer",
-            html: t("play.answer", g, { a: q.answer }),
-          }),
-      h("p", { class: "feedback-exp", text: q.explanation }),
-      next,
-    );
-    // 数字のキーは役目を終えたので、たたんで結果を画面の中に出す
-    wrap.querySelector(".pad-keys")?.remove();
-    put(box);
-    next.focus();
+    let ready = ok;
+    const go = () => {
+      if (!ready) return;
+      ready = false;
+      tell.onclick = null;
+      keys = null;
+      advance();
+    };
+    tell.className = "pl-tell " + (ok ? "is-ok" : "is-ng");
+    if (ok) {
+      // せいかい：さいごの 1行だけ 見せて、どこを さわっても 次へ
+      tell.replaceChildren(
+        h("p", { class: "tell-head", html: `<b>○</b> ${t("play.ok", g)}` }),
+        q.bun
+          ? h("div", { class: "tell-bun" }, h("p", { class: "pl-bun", html: bunHTML(q.bun, "done") }), speaker(q))
+          : steps.length
+            ? h("p", { class: "tell-line", html: rich(lastLine(steps)) })
+            : "",
+        next,
+      );
+      tell.onclick = go;
+    } else {
+      // ざんねん：手順を 1つずつ 出す。全部 出てから 次へ
+      const items = steps.map((st, i) => stepEl(st, i, steps.length > 1));
+      const list = h("ol", { class: "steps" }, items);
+      next.disabled = true;
+      tell.replaceChildren(
+        h("p", { class: "tell-head", html: t("play.lookAgain", g) }),
+        h(
+          "div",
+          { class: "tell-ask" },
+          q.bun
+            ? h("div", { class: "tell-bun" }, h("p", { class: "pl-bun", html: bunHTML(q.bun, "done") }), speaker(q))
+            : h("p", { class: "tell-q", html: rich(q.text) }),
+          h(
+            "p",
+            { class: "tell-ans" },
+            h("span", { class: "tell-mine" }, h("small", { html: t("play.yourAns", g) }), h("b", { html: word(q, mine) })),
+            h("span", { class: "tell-right" }, h("small", { html: t("play.rightAns", g) }), h("b", { html: word(q, answerText(q)) })),
+          ),
+        ),
+        list,
+        next,
+      );
+      let n = 0;
+      // 出た 手順が 見える所まで、紙の 中だけを うごかす（scrollIntoView は 画面ぜんたいも ずらす）
+      const follow = (it) => {
+        const box = getComputedStyle(list).overflowY === "auto" ? list : tell;
+        const foot = box === tell ? next.offsetHeight + 34 : 6;
+        const over = it.getBoundingClientRect().bottom - (box.getBoundingClientRect().bottom - foot);
+        if (over > 0) box.scrollBy({ top: over, behavior: "smooth" });
+      };
+      const show = () => {
+        if (!list.isConnected) return;
+        if (n < items.length) {
+          const it = items[n++];
+          it.classList.add("is-on");
+          follow(it);
+        }
+        if (n >= items.length) {
+          setTimeout(() => {
+            ready = true;
+            next.disabled = false;
+            next.focus({ preventScroll: true });
+          }, 500);
+        } else timer = setTimeout(show, 1300);
+      };
+      let timer = setTimeout(show, 450);
+      // 紙を さわると、次の手順が すぐ 出る
+      list.onclick = () => {
+        if (n >= items.length) return;
+        clearTimeout(timer);
+        show();
+      };
+    }
+    keys = (e) => (e.key === "Enter" || e.key === " ") && (go(), true);
+    tell.scrollTop = 0;
+    mode("told");
+    if (ok) next.focus({ preventScroll: true });
   }
+  const lastLine = (steps) => {
+    const s = steps[steps.length - 1];
+    return typeof s === "string" ? s : s.text;
+  };
 
-  function answer(q, value, lock) {
-    const ok = String(value) === String(q.answer);
+  // ---- 答え ----
+  let locked = false;
+  // value … こたえ、mine … 画面に出す「きみの こたえ」、paint(ok) … 答える所に まる・ばつを つける
+  function answer(q, value, mine, paint) {
+    if (locked) return "locked";
+    const v = judge(q, value);
+    if (v === "same") return v;
+    locked = true;
+    keys = null;
+    const ok = v === "ok";
+    spent += Math.min(MAX_THINK, (performance.now() - shownAt) / 1000);
     if (q.retry) {
       if (ok) fixed += 1;
     } else {
-      results.push({ unitId: q.unitId, ok });
+      results.push({ unitId: q.unitId, k: q.k, ok });
       if (!ok) wrongs.push(q);
     }
-    if (stage) ok ? stage.hit(!q.retry) : stage.miss(!q.retry);
-    lock();
-    feedback(q, ok);
-  }
-
-  function numberPad(q) {
-    let text = "";
-    let locked = false;
-    const display = h("output", {
-      class: "pad-display",
-      "aria-live": "polite",
-    });
-    const show = () => (display.textContent = text === "" ? "　" : text);
-    const enter = h("button", {
-      class: "pad-key pad-enter",
-      type: "button",
-      disabled: true,
-      html: t("play.enter", g),
-      onClick: () => {
-        if (locked || text === "") return;
-        answer(q, Number(text), () => {
-          locked = true;
-          pad.classList.add("is-locked");
-          for (const b of pad.querySelectorAll("button")) b.disabled = true;
-        });
-      },
-    });
-    const press = (d) => {
-      if (locked) return;
-      if (text.length >= MAX_DIGITS) return;
-      if (d === ".") {
-        if (text.includes(".")) return;
-        text = text === "" ? "0." : text + ".";
-      } else text = text === "0" ? d : text + d;
-      enter.disabled = false;
-      show();
-    };
-    const erase = () => {
-      if (locked) return;
-      text = text.slice(0, -1);
-      enter.disabled = text === "";
-      show();
-    };
-    const key = (d) =>
-      h("button", {
-        class: "pad-key",
-        type: "button",
-        text: d,
-        onClick: () => press(d),
-      });
-    const pad = h(
-      "div",
-      { class: "pad" },
-      display,
-      h(
-        "div",
-        { class: "pad-keys" + (q.decimal ? " has-dot" : "") },
-        ["7", "8", "9", "4", "5", "6", "1", "2", "3"].map(key),
-        q.decimal ? [key("."), key("0")] : null,
-        h("button", {
-          class: "pad-key pad-erase",
-          type: "button",
-          html: t("play.erase", g),
-          onClick: erase,
-        }),
-        q.decimal ? null : key("0"),
-        enter,
-      ),
-    );
-    show();
-    return pad;
-  }
-
-  function choicePad(q) {
-    let locked = false;
-    // 理科・社会の長い答えは 1れつで、文字を 小さめに
-    const longest = Math.max(...q.choices.map((c) => String(c).length));
-    const box = h("div", {
-      class:
-        "choices" + (longest > 12 ? " is-wide" : longest > 5 ? " is-mid" : ""),
-    });
-    for (const c of q.choices) {
-      const b = h("button", {
-        class: "choice",
-        type: "button",
-        text: c,
-        onClick: () => {
-          if (locked) return;
-          answer(q, c, () => {
-            locked = true;
-            for (const x of box.querySelectorAll("button")) {
-              x.disabled = true;
-              if (x.textContent === String(q.answer))
-                x.classList.add("is-answer");
-            }
-            if (c !== q.answer) b.classList.add("is-wrong");
-          });
-        },
-      });
-      box.append(b);
+    paint(ok);
+    if (!stage) {
+      sfx(ok ? "ok" : "ng");
+      wait(450, () => tellAnswer(q, ok, mine, value));
+      return v;
     }
-    return box;
+    // まるが 見えてから 紙が よけて、たたかいの場面へ
+    wait(ok ? 380 : 620, () => {
+      mode("cine");
+      const ms = ok ? stage.hit(!q.retry) : stage.miss(!q.retry);
+      wait(ms, () => tellAnswer(q, ok, mine, value));
+    });
+    return v;
   }
 
   function drawQuestion() {
     const q = questions[index];
-    wrap.classList.toggle("is-asking", q.kind === "number");
-    wrap.classList.toggle("is-math", isMath);
-    clear(wrap);
-    window.scrollTo(0, 0);
-    stage?.ready();
-    put(
-      header(),
-      stage?.el,
-      q.retry && index === mainTotal
-        ? h("p", { class: "fix-intro", html: t("battle.fixIntro", g) })
-        : null,
-      h("p", {
-        class:
-          "question" +
-          (q.kind === "choice" && q.form ? " is-kanji" : "") +
-          (q.text.length > 22 ? " is-long" : ""),
-        text: q.text,
-      }),
-      isMath
-        ? h(
-            "div",
-            { class: "ask-row" },
-            q.kind === "number" ? numberPad(q) : choicePad(q),
-            memoPad(q, g),
-          )
-        : q.kind === "number"
-          ? numberPad(q)
-          : choicePad(q),
+    const subject = unitById(q.unitId).subject;
+    const isMath = subject === "math";
+    locked = false;
+    armed = false;
+    hush();
+    quit.classList.remove("is-armed");
+    quitNote.innerHTML = "";
+    root.classList.remove("is-memo");
+    count.className = "pl-count" + (q.retry ? " is-fix" : "");
+    count.innerHTML = q.retry
+      ? t("battle.fix", g)
+      : t("play.count", g, { i: index + 1, n: mainTotal });
+    // 計算メモは、算数で 絵を 選ぶ問題 いがい
+    const memo = isMath && !q.cfig ? memoPad(q, g) : null;
+    memoBtn.hidden = !memo;
+    const pad = (q.kind === "number" ? numberPad : choicePad)(q, g, (value, mine, paint) =>
+      answer(q, value, mine, paint),
     );
+    keys = pad.onKey;
+    right.className = "pl-right" + (memo ? " has-memo" : "") + (q.cfig ? " has-pics" : "");
+    right.replaceChildren(...[memo, pad.el].filter(Boolean));
+    paper.className =
+      "pl-q" +
+      (q.fig ? " has-fig" : "") +
+      (q.bun ? " is-bun" + (bunText(q.bun).length > 18 ? " is-longbun" : "") : "") +
+      (q.text.length > 34 ? " is-long" : q.text.length > 18 ? " is-mid" : "");
+    paper.replaceChildren(
+      ...[
+        q.retry && index === mainTotal
+          ? h("p", { class: "fix-intro", html: t("battle.fixIntro", g) })
+          : null,
+        // 書く問題は、文を 聞いてから 考えられる（読む問題で 聞くと 答えが 分かって しまう）
+        q.bun
+          ? h("div", { class: "pl-ask" }, h("p", { class: "pl-askline", html: rich(q.text) }), q.form === "read" ? null : speaker(q))
+          : h("p", { class: "pl-text", html: rich(q.text) }),
+        q.bun ? h("p", { class: "pl-bun", html: bunHTML(q.bun, q.form) }) : null,
+        // まちがい直しでは、はじめの一歩を 見せておく
+        q.retry && q.steps?.length > 1
+          ? h("p", { class: "pl-hint" }, h("small", { html: t("play.hint", g) }), h("span", { html: rich(typeof q.steps[0] === "string" ? q.steps[0] : q.steps[0].text) }))
+          : null,
+        q.fig ? h("div", { class: "pl-fig", html: figHTML(q.fig) }) : null,
+      ].filter(Boolean),
+    );
+    paper.scrollTop = 0;
+    right.scrollTop = 0;
+    mode("ask");
+    shownAt = performance.now();
   }
 
+  // ---- けっか ----
   function finish() {
-    wrap.classList.remove("is-asking");
-    clear(wrap);
-    window.scrollTo(0, 0);
+    document.removeEventListener("keydown", onKey);
     const correct = results.filter((r) => r.ok).length;
     const total = results.length;
     // クエスト以外の勉強と、コインの回数をこえた つづき も、コインになる
     const coinsBefore = coinsNow(ctx);
     const freeKey = isPlacement
       ? `check:${params.placement.subject}-${params.placement.grade}`
-      : gate
-        ? `gate:${gate.subject}-${gate.grade}`
-        : !questSlot || (isMore && (p.daily.more ?? 0) >= MORE_REWARDS)
-          ? unit.id
-          : null;
+      : isNote
+        ? "note"
+        : gate
+          ? `gate:${gate.subject}-${gate.grade}`
+          : !questSlot || (isMore && (p.daily.more ?? 0) >= MORE_REWARDS)
+            ? unit.id
+            : null;
     const why = freeKey
       ? freeStudyResult(p, freeKey, correct, total, ctx.today())
       : null;
@@ -401,6 +537,16 @@ export function mount(el, ctx, params = {}) {
       freeKey
         ? recordFreeStudy(s, p.id, freeKey, correct, total, ctx.today())
         : s;
+    const study = (s) =>
+      recordStudy(s, p.id, results, ctx.today(), { sec: spent, isNote });
+    card = h("div", { class: "pl-end" });
+    const put = (...kids) => card.append(...kids.flat(Infinity).filter(Boolean));
+    const show = () => {
+      root.classList.add("is-end");
+      for (const x of [paper, right, tell, quitNote, bar]) x.remove();
+      root.append(card);
+      mode("end");
+    };
     const scoreLine = h("p", {
       class: "result-score",
       html: t("result.score", g, { n: total, c: correct }),
@@ -414,7 +560,7 @@ export function mount(el, ctx, params = {}) {
         params.placement.subject,
         results,
       );
-      ctx.commit(withFree(r.state));
+      ctx.commit(study(withFree(r.state)));
       put(
         h("h1", { class: "page-title", html: t("placement.title", g) }),
         scoreLine,
@@ -433,19 +579,23 @@ export function mount(el, ctx, params = {}) {
           onClick: () => ctx.go("home"),
         }),
       );
+      show();
       return;
     }
 
     const rate = correct / total;
-    const defeated = gate
-      ? rate >= GATE_RATE
-      : size === 5
-        ? correct >= 4
-        : rate >= WIN_RATE;
+    const defeated = isNote
+      ? rate >= 0.5
+      : gate
+        ? rate >= GATE_RATE
+        : size === 5
+          ? correct >= 4
+          : rate >= WIN_RATE;
     const shardsBefore = p.shards;
     const chestBefore = p.daily.chest;
     const before = unit ? badgeOf(p.units[unit.id]).badge : "none";
     const lvBefore = levelOf(p.units, p.levelFloor).level;
+    const gradBefore = p.graduated ?? 0;
 
     let next = ctx.state;
     // 10問の単元の回だけが、バッジの記録になる
@@ -457,7 +607,10 @@ export function mount(el, ctx, params = {}) {
       next = completeQuest(next, p.id, questSlot, ctx.today(), score);
     if (gate && defeated)
       next = setGate(next, p.id, `${gate.subject}-${gate.grade}`, ctx.today());
-    next = withFree(next);
+    const who = enemyOf(foe.grade, foe.subject, foe.boss);
+    const isNewFoe = defeated && !p.foes?.[who.id];
+    if (defeated) next = beatFoe(next, p.id, who.id);
+    next = study(withFree(next));
     if (next !== ctx.state) ctx.commit(next);
 
     const after = ctx.profile();
@@ -469,6 +622,8 @@ export function mount(el, ctx, params = {}) {
     const newCompanion =
       companionView(after.shards).owned > companionView(shardsBefore).owned;
     const questDone = after.daily.quests.filter((q) => q.done).length;
+    const grads = (after.graduated ?? 0) - gradBefore;
+    const newNotes = isNote ? 0 : new Set(results.filter((r) => !r.ok).map((r) => r.unitId + r.k)).size;
     // まだ数えていない（にげられた）ときに出す1行
     const counted = isMore
       ? (after.daily.more ?? 0) > (p.daily.more ?? 0)
@@ -477,6 +632,8 @@ export function mount(el, ctx, params = {}) {
     const moreShard = isMore && after.shards > shardsBefore;
 
     stage.end(defeated);
+    music(null);
+    setTimeout(() => root.isConnected && music("yama"), 2600);
     if (chestNow) setTimeout(() => sfx("chest"), 700);
     // つづきの「もういちど」は、そのとき出す次の単元へ
     const again = () => {
@@ -484,14 +641,17 @@ export function mount(el, ctx, params = {}) {
       const nu = pickMore(after, ctx.today(), after.daily.more ?? 0);
       ctx.go("play", nu ? { ...params, unitId: nu.id } : params);
     };
+    const nakama = newCompanion
+      ? h(
+          "div",
+          { class: "result-nakama" },
+          nakamaPic(companionView(after.shards).owned, 96),
+          h("p", { class: "result-up", html: t("quest.companionGet", g) }),
+        )
+      : null;
+    const noteLeft = isNote ? dueNotes(after.notes, ctx.today()).length : 0;
     put(
-      h("h1", {
-        class: "page-title",
-        html: gate
-          ? t("map.gate", g, { g: gate.grade })
-          : escapeText(unitLabel(unit, g)),
-      }),
-      stage.el,
+      h("p", { class: "end-title", html: titleHtml }),
       h("p", {
         class: "result-battle " + (defeated ? "is-win" : "is-away"),
         html:
@@ -499,28 +659,38 @@ export function mount(el, ctx, params = {}) {
             ? t("battle.gateWin", g)
             : t(defeated ? "battle.win" : "battle.away", g),
       }),
-      scoreLine,
-      coinLine(ctx, coinsBefore, why),
-      fixed > 0
-        ? h("p", {
-            class: "result-fixed",
-            html: t("battle.fixed", g, { n: fixed }),
-          })
+      isNewFoe
+        ? h(
+            "div",
+            { class: "result-foe" },
+            enemyPic(foe.grade, foe.subject, foe.boss, 74),
+            h("p", { html: t("foe.new", g, { name: who.name }) }),
+          )
         : null,
-      unit && size === 10
+      scoreLine,
+      coinLine(ctx, coinsBefore, why, isNote),
+      fixed > 0
+        ? h("p", { class: "result-fixed", html: t("battle.fixed", g, { n: fixed }) })
+        : null,
+      grads > 0
+        ? h("p", { class: "result-up", html: t("note.grad", g, { n: grads }) })
+        : null,
+      isNote ? h("p", { class: "lead", html: t("note.after", g) }) : null,
+      newNotes > 0
+        ? h("p", { class: "result-note", html: t("note.added", g) })
+        : null,
+      // メダルは、もらえた分だけ 大きく見せる（「にがて」は ここでは 出さない）
+      unit && size === 10 && MEDALS.has(badge)
         ? h("div", { class: "result-badge" }, badgeChip(badge, g, true, 96))
         : null,
-      up && ["bronze", "silver", "gold"].includes(badge)
+      up && MEDALS.has(badge)
         ? h("p", {
             class: "result-up",
             html: t("result.badgeUp", g, { badge: t(`badge.${badge}`, g) }),
           })
         : null,
       lvAfter > lvBefore
-        ? h("p", {
-            class: "result-up",
-            html: t("result.levelUp", g, { lv: lvAfter }),
-          })
+        ? h("p", { class: "result-up", html: t("result.levelUp", g, { lv: lvAfter }) })
         : null,
       unit && size === 10
         ? h("p", { class: "lead", html: needText(rec, g, ctx.today()) })
@@ -528,81 +698,57 @@ export function mount(el, ctx, params = {}) {
       gate && !defeated
         ? h("p", { class: "lead", html: t("battle.gateNeed", g) })
         : null,
-      isMore
+      questSlot
         ? h(
             "div",
-            { class: "result-quest" },
+            { class: "result-quest" + (chestNow ? " is-chest" : "") },
+            chestNow ? chestPic(true, 96) : null,
             h("p", {
               class: "result-quest-line",
               html: !counted
                 ? notYet
-                : moreShard
-                ? t("quest.shardGet", g)
-                : t("quest.moreCount", g, { n: after.daily.more ?? 0 }),
-            }),
-            moreShard ? shardPic(44) : null,
-            newCompanion
-              ? h(
-                  "div",
-                  { class: "result-nakama" },
-                  nakamaPic(companionView(after.shards).owned, 96),
-                  h("p", {
-                    class: "result-up",
-                    html: t("quest.companionGet", g),
-                  }),
-                )
-              : null,
-          )
-        : questSlot
-          ? h(
-              "div",
-              { class: "result-quest" + (chestNow ? " is-chest" : "") },
-              chestNow ? chestPic(true, 96) : null,
-              h("p", {
-                class: "result-quest-line",
-                html: !counted
-                  ? notYet
+                : isMore
+                  ? moreShard
+                    ? t("quest.shardGet", g)
+                    : t("quest.moreCount", g, { n: after.daily.more ?? 0 })
                   : chestNow
-                  ? t("quest.shardGet", g)
-                  : t("quest.progress", g, {
-                      done: questDone,
-                      total: after.daily.quests.length,
-                    }),
-              }),
-              chestNow ? shardPic(44) : null,
-              newCompanion
-                ? h(
-                    "div",
-                    { class: "result-nakama" },
-                    nakamaPic(companionView(after.shards).owned, 96),
-                    h("p", {
-                      class: "result-up",
-                      html: t("quest.companionGet", g),
-                    }),
-                  )
-                : null,
-            )
-          : null,
+                    ? t("quest.shardGet", g)
+                    : t("quest.progress", g, {
+                        done: questDone,
+                        total: after.daily.quests.length,
+                      }),
+            }),
+            chestNow || moreShard ? shardPic(44) : null,
+            nakama,
+          )
+        : null,
       h(
         "div",
         { class: "btn-row" },
+        !isNote || noteLeft > 0
+          ? h("button", {
+              class: "big-btn" + (defeated && !isNote ? "" : " primary"),
+              type: "button",
+              html: isNote
+                ? t("note.more", g, { n: noteLeft })
+                : isMore && counted
+                  ? t("quest.moreNext", g)
+                  : t(defeated ? "result.again" : "battle.chase", g),
+              onClick: again,
+            })
+          : null,
         h("button", {
-          class: "big-btn" + (defeated ? "" : " primary"),
-          type: "button",
-          html: isMore && counted
-            ? t("quest.moreNext", g)
-            : t(defeated ? "result.again" : "battle.chase", g),
-          onClick: again,
-        }),
-        h("button", {
-          class: "big-btn" + (defeated ? " primary" : ""),
+          class: "big-btn" + (defeated || (isNote && !noteLeft) ? " primary" : ""),
           type: "button",
           html: t("result.back", g),
           onClick: () => ctx.go(backTo, backParams),
         }),
       ),
     );
+    show();
   }
 
+  music(stage ? (isBoss ? "nushi" : "tatakai") : "yama", "think");
   drawQuestion();
+  frame(true);
 }

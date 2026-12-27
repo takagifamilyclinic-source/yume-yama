@@ -1,0 +1,567 @@
+/* はじめの画面・ずかん・いしょう（けしきの 上に 紙が のる。.world は world.css） */
+.stand {
+  touch-action: none;
+  cursor: grab;
+}
+.stand:active {
+  cursor: grabbing;
+}
+.stand canvas {
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.stand.is-3d canvas {
+  opacity: 1;
+}
+/* 3Dが 出るまで・使えない 端末の 絵 */
+.stand-flat {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 4%;
+  padding-bottom: 2%;
+  transition: opacity 0.3s;
+}
+.stand.is-3d .stand-flat {
+  opacity: 0;
+}
+.stand-flat img,
+.stand-flat svg {
+  max-height: 100%;
+  filter: drop-shadow(0 8px 6px rgb(0 0 0 / 0.25));
+}
+.stand-flat .is-shadow img,
+.stand-flat .is-shadow svg {
+  filter: brightness(0) opacity(0.88);
+}
+.is-book,
+.is-title {
+  background: url("../assets/bg-home.webp") 50% / cover;
+}
+
+/* ================= はじめの画面 ================= */
+.ti-head {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: max(3dvh, env(safe-area-inset-top));
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.is-title .app-title {
+  margin: 0;
+  font-size: min(clamp(3.4rem, 11dvh, 6rem), 17vw);
+  white-space: nowrap;
+  line-height: 1.15;
+  -webkit-text-stroke-width: 3px;
+}
+.is-title .lead {
+  display: inline-block;
+  padding: 5px 24px;
+  border: 3px solid var(--wood);
+  border-radius: 999px;
+  background: rgb(255 246 223 / 0.95);
+  color: var(--wood-dark);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+.ti-cards {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: max(3.5dvh, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(820px, 94vw);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 18px;
+}
+.is-title .profile-card {
+  width: auto;
+  min-height: 92px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  padding: 10px 14px 12px;
+  border: 4px solid var(--wood);
+  border-radius: 24px;
+  background: linear-gradient(#fff8e4, #ffe9b4);
+  box-shadow: 0 6px 0 var(--wood-dark);
+  color: var(--wood-dark);
+}
+.is-title .profile-card:active {
+  transform: translateY(5px);
+  box-shadow: 0 1px 0 var(--wood-dark);
+}
+.is-title .profile-name {
+  font-size: 1.6rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+.is-title .profile-level {
+  font-size: 1rem;
+  font-weight: 800;
+}
+.ti-tools {
+  position: absolute;
+  z-index: 3;
+  right: max(14px, env(safe-area-inset-right));
+  top: max(14px, env(safe-area-inset-top));
+  display: flex;
+  gap: 10px;
+}
+.ti-tools .gear {
+  position: static;
+}
+
+/* ================= ずかん・いしょう：右の 紙 ================= */
+.bk-panel {
+  position: absolute;
+  z-index: 3;
+  right: max(14px, env(safe-area-inset-right));
+  top: max(14px, env(safe-area-inset-top));
+  bottom: calc(var(--nav) + 14px);
+  width: min(600px, 51%);
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px 16px 18px;
+  border: 4px solid var(--wood);
+  border-radius: 26px;
+  background: rgb(253 240 208 / 0.97);
+  box-shadow: 0 6px 0 var(--wood-dark);
+}
+.bk-panel h2 {
+  justify-self: start;
+  margin: 4px 0 0;
+  padding: 2px 18px;
+  border-radius: 999px;
+  background: var(--wood);
+  color: #fff6df;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+.is-book .world-sheet .lead {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.bk-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.bk-count {
+  margin-left: auto;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: var(--wood-dark);
+  white-space: nowrap;
+}
+.is-wide .bk-panel {
+  width: auto;
+  left: max(14px, env(safe-area-inset-left));
+}
+.is-wide .bk-plate {
+  display: none;
+}
+.bk-subjects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bk-subjects .legend {
+  margin-left: auto;
+  padding: 6px 12px;
+}
+.is-book .zukan-row {
+  margin-top: 4px;
+}
+.is-book .zukan-cells {
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+}
+.is-book .zukan-cell {
+  font-size: 0.95rem;
+  font-weight: 700;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* てきの ふだ：学年ごとに 1れつ */
+.foe-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.foe-row h3 {
+  margin: 0;
+  padding: 4px 0;
+  border-radius: 12px;
+  background: var(--wood);
+  color: #fff6df;
+  font-size: 1rem;
+  font-weight: 900;
+  text-align: center;
+}
+.foe-tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
+  gap: 8px;
+}
+.foe-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(74px, 11.4dvh, 104px);
+  padding: 4px;
+  border: 3px solid var(--wood);
+  border-radius: 16px;
+  background: linear-gradient(#cdeeff, #d9f3bd);
+  box-shadow: 0 4px 0 var(--wood-dark);
+  overflow: hidden;
+}
+.foe-tile .pic,
+.foe-tile .pic img {
+  max-width: 100%;
+  max-height: 100%;
+}
+.foe-tile .pic img {
+  height: clamp(58px, 9dvh, 84px);
+  object-fit: contain;
+}
+.foe-tile.is-boss {
+  background: linear-gradient(#ffe9a0, #ffc37a);
+  border-color: #b5781a;
+}
+.foe-tile.is-shadow {
+  background: linear-gradient(#cfc9dd, #b3acc8);
+  border-color: #7d7497;
+  box-shadow: 0 4px 0 #574f70;
+}
+.foe-tile.is-shadow img {
+  filter: brightness(0) opacity(0.42);
+}
+.foe-tile b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 1.9rem;
+  font-weight: 900;
+  text-shadow: 0 2px 4px rgb(0 0 0 / 0.5);
+}
+.foe-tile.is-current {
+  outline: 5px solid var(--gold-2);
+  outline-offset: 1px;
+}
+.foe-tile:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--wood-dark);
+}
+
+/* 台の 下の せつめい */
+.bk-plate {
+  position: absolute;
+  z-index: 3;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: calc(var(--nav) + 14px);
+  width: calc(49% - 34px);
+  max-width: 640px;
+  display: grid;
+  gap: 5px;
+  padding: 14px 18px 16px;
+  border: 4px solid var(--wood);
+  border-radius: 24px;
+  background: rgb(255 248 228 / 0.97);
+  box-shadow: 0 6px 0 var(--wood-dark);
+  color: var(--wood-dark);
+}
+.bk-plate .bk-name {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 1.7rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+.bk-where {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #8a5a1c;
+}
+.bk-text {
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.bk-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+.bk-foot .big-btn {
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 26px;
+}
+.bk-times {
+  font-weight: 800;
+}
+
+/* いしょうの カード */
+.is-isho .isho-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.is-isho .isho-card {
+  width: auto;
+  min-width: 0;
+  min-height: 176px;
+  display: grid;
+  justify-items: center;
+  align-content: space-between;
+  gap: 6px;
+  padding: 10px 6px;
+  color: var(--wood-dark);
+}
+.is-isho .isho-card .hero {
+  width: 100%;
+  max-width: 124px;
+}
+.is-isho .isho-card.is-wearing {
+  background: linear-gradient(var(--gold-1), var(--gold-2));
+}
+.is-isho .isho-name {
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.isho-state {
+  white-space: nowrap;
+  padding: 2px 14px;
+  border: 2.5px solid var(--wood);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 0.9rem;
+  font-weight: 900;
+}
+
+/* ゆめの山：左に 山の絵 */
+.yama-photo {
+  position: absolute;
+  z-index: 2;
+  left: max(14px, env(safe-area-inset-left));
+  top: max(14px, env(safe-area-inset-top));
+  bottom: calc(var(--nav) + 14px);
+  width: calc(49% - 34px);
+  display: grid;
+  place-items: center;
+}
+.yama-photo .yama-svg {
+  flex: none;
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+}
+.bk-title {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 900;
+  color: var(--wood-dark);
+}
+.is-yama .yama-info {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.is-yama .bk-panel h2 {
+  font-size: 1rem;
+}
+.is-yama .info-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.is-yama .info-num span {
+  white-space: nowrap;
+}
+.is-yama .caveat span,
+.is-yama .info-card p,
+.is-yama .next-card,
+.is-yama .route-list span {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.is-yama .caveat {
+  margin: 0;
+}
+.is-yama .next,
+.is-yama .route {
+  display: grid;
+  gap: 8px;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .yama-photo {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    bottom: calc(50% + 12px);
+  }
+  .is-yama .bk-panel {
+    top: 50%;
+  }
+  .bk-panel,
+  .is-wide .bk-panel {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    top: 52%;
+  }
+  .is-wide .bk-panel {
+    top: 12px;
+  }
+  .bk-plate {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+    bottom: calc(48% + 14px);
+  }
+  .is-isho .bk-panel {
+    top: 44%;
+  }
+}
+@media (max-width: 639px) {
+  .bk-plate {
+    padding: 8px 12px 10px;
+    gap: 2px;
+  }
+  .bk-plate .bk-name {
+    font-size: 1.25rem;
+  }
+  .bk-text {
+    font-size: 0.92rem;
+    line-height: 1.45;
+  }
+  .bk-foot .big-btn {
+    min-height: 44px;
+    padding: 2px 16px;
+    font-size: 1rem;
+  }
+  .foe-row {
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .foe-row h3 {
+    font-size: 0.82rem;
+  }
+  .foe-tiles {
+    gap: 5px;
+  }
+  .foe-tile {
+    height: 58px;
+    border-width: 2px;
+    border-radius: 12px;
+  }
+  .foe-tile .pic img {
+    height: 46px;
+  }
+  .is-isho .isho-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .isho-state {
+    padding: 2px 8px;
+    font-size: 0.82rem;
+  }
+  .is-book .zukan-cells {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .is-book .zukan-cell {
+    padding: 4px 6px;
+    font-size: 0.82rem;
+  }
+  .is-yama .yama-info {
+    grid-template-columns: 1fr;
+  }
+  .is-title .profile-name {
+    font-size: 1.15rem;
+  }
+  .is-title .app-title {
+    font-size: 15vw;
+  }
+  .ti-cards {
+    gap: 10px;
+  }
+}
+
+/* ♪ 曲の 入り切り */
+.bgm-btn {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2.5px solid var(--wood);
+  border-radius: 50%;
+  background: #fff;
+  color: #9a8f7d;
+  font-size: 1.25rem;
+  font-weight: 900;
+  line-height: 1;
+}
+.bgm-btn.is-on {
+  background: linear-gradient(var(--gold-1), var(--gold-2));
+  color: var(--wood-dark);
+}
+.bgm-btn:not(.is-on)::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  top: calc(50% - 1.5px);
+  height: 3px;
+  border-radius: 2px;
+  background: #c0392b;
+  transform: rotate(-45deg);
+}
+.ti-tools .bgm-btn {
+  width: 48px;
+  height: 48px;
+}
+@media (max-width: 639px) {
+  .bgm-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 1.05rem;
+  }
+  .ti-tools .bgm-btn,
+  .ti-tools .gear {
+    width: 38px;
+    height: 38px;
+  }
+  .is-title .ti-head {
+    top: calc(max(3dvh, env(safe-area-inset-top)) + 34px);
+  }
+}

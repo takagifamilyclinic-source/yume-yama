@@ -1,172 +1,26 @@
 // バトルの3Dの舞台。見せ方だけで、出題・採点・体力の数え方には関わらない。
 // 読みこみに失敗したときや WebGL が使えない端末では null を返し、今までの平らな絵のまま遊べる。
 import * as T from "../vendor/three-lite.js";
-
-// 立体のモデル（assets/models/<名前>.glb）がある絵。無い絵は、切り絵の板を立てる。
-const MODELS = new Set([
-  "hero-p1-1",
-  "hero-p2-1",
-  "enemy-g1-kanji",
-  "enemy-g1-math",
-  "enemy-g3-kanji",
-  "enemy-g3-math",
-  "boss-g1",
-  "boss-g3",
-]);
-// 立体化したままだと正面がばらばらなので、+z を向くように回す角度
-const TURN = { "enemy-g1-math": -1.57, "enemy-g1-kanji": 0.8, "boss-g1": 3.14, "boss-g3": 0.2 };
-
-const THEMES = {
-  1: {
-    sky: ["#58b7f5", "#d9f3ff"],
-    grass: "#8fd65a",
-    far: "#6fc07a",
-    leaf: ["#5fc06a", "#86d06a", "#ffb3cf"],
-    roof: ["#ff7f8e", "#5aa9ea"],
-  },
-  2: {
-    sky: ["#57a8f2", "#ffe9d6"],
-    grass: "#9bd95f",
-    far: "#7bc48f",
-    leaf: ["#ffa6c6", "#ffc2d8", "#7fcf7a"],
-    roof: ["#ff9b52", "#8c7cf0"],
-  },
-  3: {
-    sky: ["#3fa4f0", "#dff6ff"],
-    grass: "#7fd05c",
-    far: "#5fb488",
-    leaf: ["#48b66a", "#79cc5c", "#ffd25a"],
-    roof: ["#ff6f61", "#3f9be0"],
-  },
-  4: {
-    sky: ["#4c8fe8", "#ffe6c4"],
-    grass: "#b5cf55",
-    far: "#a3b05e",
-    leaf: ["#ff9a4a", "#f2c53d", "#e8693f"],
-    roof: ["#7a6cf0", "#e85d75"],
-  },
-  5: {
-    sky: ["#6f7fe8", "#ffd9e6"],
-    grass: "#7fcfa0",
-    far: "#6a9fc0",
-    leaf: ["#58b8a4", "#8fd0e0", "#b99cf0"],
-    roof: ["#ffb545", "#6d8cf5"],
-  },
-  6: {
-    sky: ["#4a5fd0", "#ffcfa8"],
-    grass: "#9cc46a",
-    far: "#8a86b8",
-    leaf: ["#e8884a", "#d65f6a", "#f0c050"],
-    roof: ["#f2b632", "#b05ae0"],
-  },
-};
-const BOLT = { p1: "#4cc9ff", p2: "#ff7fc4" };
+import {
+  THEMES,
+  BOLT,
+  V,
+  clamp,
+  outBack,
+  smooth,
+  yawTo,
+  random,
+  loadActor,
+  makeActor,
+  mat,
+  many,
+  starGeo,
+  makeSparks,
+  getRenderer,
+} from "./world3d.js";
 
 const HERO = new T.Vector3(-1.75, 0, 1.15);
 const ENEMY = new T.Vector3(1.7, 0, -0.75);
-const V = (x, y, z) => new T.Vector3(x, y, z);
-const clamp = (x) => Math.min(1, Math.max(0, x));
-const outBack = (k) => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
-const smooth = (k) => k * k * (3 - 2 * k);
-const yawTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
-
-function random(seed) {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return s / 2147483647;
-  };
-}
-
-// ---- キャラの読みこみ（1度読んだら使い回す） ----
-const cache = new Map();
-const gltf = new T.GLTFLoader();
-const pictures = new T.TextureLoader();
-
-async function loadActor(names) {
-  for (const name of names) {
-    if (cache.has(name)) return cache.get(name);
-    try {
-      if (MODELS.has(name)) {
-        const g = await gltf.loadAsync(`./assets/models/${name}.glb`);
-        const turned = new T.Group();
-        g.scene.rotation.y = TURN[name] ?? 0;
-        turned.add(g.scene);
-        const made = { solid: true, scene: turned };
-        cache.set(name, made);
-        return made;
-      }
-    } catch {
-      /* モデルが読めなければ、下の切り絵にする */
-    }
-    try {
-      const tex = await pictures.loadAsync(`./assets/${name}.webp`);
-      tex.colorSpace = T.SRGBColorSpace;
-      const made = { solid: false, tex };
-      cache.set(name, made);
-      return made;
-    } catch {
-      /* つぎの候補へ */
-    }
-  }
-  return null;
-}
-
-// 足もとを原点に、高さ height・正面 +z でそろえる
-function makeActor(src, height, maxWidth = height * 1.35) {
-  const root = new T.Group(); // 位置と向き
-  const body = new T.Group(); // のびちぢみ・かたむき
-  root.add(body);
-  const mats = [];
-  if (src.solid) {
-    const inner = src.scene.clone(true);
-    inner.updateMatrixWorld(true);
-    const box = new T.Box3().setFromObject(inner);
-    const size = box.getSize(V(0, 0, 0));
-    const mid = box.getCenter(V(0, 0, 0));
-    const k = Math.min(height / size.y, maxWidth / Math.max(size.x, size.z));
-    inner.scale.multiplyScalar(k);
-    inner.position.set(-mid.x * k, -box.min.y * k, -mid.z * k);
-    inner.traverse((o) => {
-      if (!o.isMesh) return;
-      o.castShadow = true;
-      o.material = o.material.clone();
-      o.material.metalness = 0;
-      o.material.roughness = 0.62;
-      if (o.material.map) {
-        o.material.emissive = new T.Color("#ffffff");
-        o.material.emissiveMap = o.material.map;
-        o.material.emissiveIntensity = 0.28;
-      }
-      mats.push(o.material);
-    });
-    body.add(inner);
-  } else {
-    const w = (height * src.tex.image.width) / src.tex.image.height;
-    const mat = new T.MeshStandardMaterial({
-      map: src.tex,
-      alphaTest: 0.5,
-      side: T.DoubleSide,
-      roughness: 1,
-      emissive: "#ffffff",
-      emissiveMap: src.tex,
-      emissiveIntensity: 0.45,
-    });
-    const plate = new T.Mesh(new T.PlaneGeometry(w, height), mat);
-    plate.position.y = height / 2;
-    plate.castShadow = true;
-    mats.push(mat);
-    body.add(plate);
-  }
-  return {
-    root,
-    body,
-    mats,
-    height,
-    solid: src.solid,
-    glow: mats[0]?.emissiveIntensity ?? 0,
-  };
-}
 
 // ---- けしき ----
 const hillAt = (x, z) => {
@@ -180,34 +34,7 @@ const hillAt = (x, z) => {
   );
 };
 
-function mat(color, extra = {}) {
-  return new T.MeshStandardMaterial({
-    color,
-    roughness: 0.82,
-    metalness: 0,
-    ...extra,
-  });
-}
-
-function many(scene, geo, material, list, shadow = false) {
-  const m = new T.InstancedMesh(geo, material, list.length);
-  const o = new T.Object3D();
-  const c = new T.Color();
-  list.forEach((p, i) => {
-    o.position.set(p.x, p.y, p.z);
-    o.rotation.set(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0);
-    o.scale.set(p.sx ?? p.s ?? 1, p.sy ?? p.s ?? 1, p.sz ?? p.s ?? 1);
-    o.updateMatrix();
-    m.setMatrixAt(i, o.matrix);
-    if (p.c) m.setColorAt(i, c.set(p.c));
-  });
-  m.castShadow = shadow;
-  m.receiveShadow = shadow;
-  scene.add(m);
-  return m;
-}
-
-function buildWorld(scene, th, seed) {
+export function buildWorld(scene, th, seed) {
   const rnd = random(seed);
   const moving = [];
   const pick = (a) => a[Math.floor(rnd() * a.length)];
@@ -573,126 +400,6 @@ function buildWorld(scene, th, seed) {
   return moving;
 }
 
-// ---- 星やひかりの粒 ----
-function starShape(r = 1) {
-  const s = new T.Shape();
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
-    const k = i % 2 ? r * 0.48 : r;
-    if (i) s.lineTo(Math.cos(a) * k, Math.sin(a) * k);
-    else s.moveTo(Math.cos(a) * k, Math.sin(a) * k);
-  }
-  s.closePath();
-  return s;
-}
-const starGeo = (r, depth) => {
-  const g = new T.ExtrudeGeometry(starShape(r), {
-    depth,
-    bevelEnabled: true,
-    bevelSize: r * 0.14,
-    bevelThickness: r * 0.14,
-    bevelSegments: 2,
-  });
-  g.translate(0, 0, -depth / 2);
-  return g;
-};
-
-function makeSparks(scene, max = 150) {
-  const mesh = new T.InstancedMesh(
-    starGeo(1, 0.3),
-    new T.MeshBasicMaterial({ toneMapped: false, fog: false }),
-    max,
-  );
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  mesh.frustumCulled = false;
-  const list = Array.from({ length: max }, () => ({ life: 0 }));
-  const o = new T.Object3D();
-  const c = new T.Color();
-  for (let i = 0; i < max; i++) mesh.setColorAt(i, c.set("#ffffff"));
-  scene.add(mesh);
-  let next = 0;
-  return {
-    add(p, v, size, life, color, grav = 6) {
-      const s = list[next];
-      Object.assign(s, {
-        x: p.x,
-        y: p.y,
-        z: p.z,
-        vx: v.x,
-        vy: v.y,
-        vz: v.z,
-        size,
-        life,
-        full: life,
-        grav,
-        spin: Math.random() * 6,
-      });
-      mesh.setColorAt(next, c.set(color));
-      mesh.instanceColor.needsUpdate = true;
-      next = (next + 1) % max;
-    },
-    burst(p, count, speed, colors, size = 0.13) {
-      for (let i = 0; i < count; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const u = Math.random() * 1.6 - 0.5;
-        const k = speed * (0.5 + Math.random() * 0.7);
-        this.add(
-          p,
-          V(Math.cos(a) * k, u * k, Math.sin(a) * k),
-          size * (0.6 + Math.random()),
-          0.55 + Math.random() * 0.5,
-          colors[i % colors.length],
-        );
-      }
-    },
-    step(dt) {
-      for (let i = 0; i < max; i++) {
-        const s = list[i];
-        if (s.life > 0) {
-          s.life -= dt;
-          s.vy -= s.grav * dt;
-          s.x += s.vx * dt;
-          s.y += s.vy * dt;
-          s.z += s.vz * dt;
-          if (s.y < 0.05 && s.vy < 0 && s.grav > 0) {
-            s.y = 0.05;
-            s.vy *= -0.45;
-          }
-          s.spin += dt * 7;
-        }
-        const k =
-          s.life > 0 ? s.size * Math.min(1, (s.life / s.full) * 2.2) : 0;
-        o.position.set(s.x ?? 0, s.y ?? -9, s.z ?? 0);
-        o.rotation.set(0, s.spin ?? 0, (s.spin ?? 0) * 0.7);
-        o.scale.setScalar(Math.max(0.0001, k));
-        o.updateMatrix();
-        mesh.setMatrixAt(i, o.matrix);
-      }
-      mesh.instanceMatrix.needsUpdate = true;
-    },
-  };
-}
-
-// ---- 描く道具は1つだけ作って使い回す（iPadは同時に持てる数が少ない） ----
-let shared = null;
-function getRenderer() {
-  if (shared) return shared;
-  const canvas = document.createElement("canvas");
-  canvas.className = "battle-3d";
-  canvas.setAttribute("aria-hidden", "true");
-  const r = new T.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: "high-performance",
-  });
-  r.toneMapping = T.NeutralToneMapping;
-  r.outputColorSpace = T.SRGBColorSpace;
-  r.shadowMap.enabled = true;
-  r.shadowMap.type = T.PCFSoftShadowMap;
-  shared = { r, canvas, ratio: Math.min(2, window.devicePixelRatio || 1) };
-  return shared;
-}
-
 // names … { hero:[候補], enemy:[候補], nakama:[候補]|null }
 export async function createBattleView(
   el,
@@ -710,7 +417,7 @@ export async function createBattleView(
   const th = THEMES[grade] ?? THEMES[1];
   const moving = buildWorld(scene, th, 100 + grade * 37);
 
-  scene.add(new T.HemisphereLight("#ffffff", new T.Color(th.grass), 1.5));
+  scene.add(new T.HemisphereLight("#ffffff", new T.Color(th.grass).lerp(new T.Color("#ffe2c0"), 0.65), 1.55));
   const sun = new T.DirectionalLight("#fff1d6", 2.5);
   sun.position.set(-5, 9, 6);
   sun.castShadow = true;
@@ -1128,16 +835,30 @@ export async function createBattleView(
     cam.position.lerp(sway.add(shot.pos), e);
     look.lerp(shot.look, e);
     cam.fov += (shot.fov - cam.fov) * e;
-    // 横に細い画面でも、2人とも入るように少し引く
-    const wide = clamp((2.6 - cam.aspect) / 1.6);
-    cam.zoom = 1 - wide * 0.22;
-    cam.updateProjectionMatrix();
+    aim(dt);
     cam.lookAt(look);
     if (shake > 0.002) {
       cam.position.x += (Math.random() - 0.5) * shake;
       cam.position.y += (Math.random() - 0.5) * shake;
       shake *= Math.exp(-7 * dt);
     }
+  }
+
+  // 絵は 画面いっぱいに 描き、2人が立つ「まど」の四角に カメラの 絵を 合わせる。
+  // まどの外（問題の紙の うしろ）には、同じ けしきの つづきが 見える。
+  let want = null;
+  let reg = null;
+  function aim(dt) {
+    const to = want ?? { x: 0, y: 0, w, h: ht };
+    const e = reg ? 1 - Math.exp(-8 * dt) : 1;
+    reg ??= { ...to };
+    for (const k of ["x", "y", "w", "h"]) reg[k] += (to[k] - reg[k]) * e;
+    const a = Math.max(0.3, reg.w / Math.max(1, reg.h));
+    cam.aspect = a;
+    // 横に細い画面でも、2人とも入るように少し引く
+    cam.zoom =
+      a >= 1.9 ? 1 - clamp((2.6 - a) / 1.6) * 0.22 : a >= 1 ? 0.904 * (a / 1.9) ** 0.62 : 0.607 * a ** 0.78;
+    cam.setViewOffset(reg.w, reg.h, -reg.x, -reg.y, w, ht);
   }
 
   let w = 0;
@@ -1150,7 +871,6 @@ export async function createBattleView(
     ht = nh;
     r.setPixelRatio(gfx.ratio);
     r.setSize(w, ht, false);
-    cam.aspect = w / ht;
   }
 
   let last = 0;
@@ -1189,8 +909,8 @@ export async function createBattleView(
       costs.sort((a, b) => a - b);
       const mid = costs[20];
       costs = [];
-      if (mid > 26 && gfx.ratio > 1) {
-        gfx.ratio = Math.max(1, gfx.ratio - 0.5);
+      if (mid > 24 && gfx.ratio > 1) {
+        gfx.ratio = Math.max(1, gfx.ratio - 0.25);
         w = 0;
       } else if (mid > 30 && sun.castShadow) sun.castShadow = false;
     }
@@ -1206,6 +926,10 @@ export async function createBattleView(
     hit,
     miss,
     end,
+    frame(rect, instant = false) {
+      want = { ...rect };
+      if (instant) reg = { ...rect };
+    },
     // ダメージの数字を出す場所（舞台の左上から）
     enemyPoint() {
       const p = V(ENEMY.x, enemy.height, ENEMY.z).project(cam);

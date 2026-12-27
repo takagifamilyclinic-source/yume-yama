@@ -16,6 +16,7 @@ import { levelOf, costumesUnlocked } from "../js/level.js";
 import { applyPlacement } from "../js/placement.js";
 import { addMeasure, removeMeasure } from "../js/measures.js";
 import { unitsOf } from "../js/units.js";
+import { himitsuWords } from "./helpers.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -185,8 +186,8 @@ test("まちがえて入れた学校テストを消すと、上がったレベ�
   assert.equal(levelOf(s.profiles[0].units, s.profiles[0].levelFloor).level, 0);
 });
 
-test("公開するファイルに、住んでいる地域が分かる言葉が無い", () => {
-  const words = ["秋田", "横手", "平鹿", "浅舞", "たかぎ", "高木", "髙木"];
+test("公開するファイルに、住んでいる地域が分かる言葉が無い", { skip: !himitsuWords && "手元の 一覧が 無い" }, () => {
+  const words = himitsuWords;
   const walk = (dir) =>
     readdirSync(join(root, dir)).flatMap((name) => {
       const rel = `${dir}/${name}`;
@@ -199,12 +200,9 @@ test("公開するファイルに、住んでいる地域が分かる言葉が�
     "sw.js",
     ...walk("js"),
     ...walk("css"),
-    "data/goals.js",
-    "data/units-math.js",
-    "data/rika-g3.js",
-    "data/rika-g4.js",
-    "data/shakai-g3.js",
-    "data/shakai-g4.js",
+    ...walk("data"),
+    ...walk("tests").filter((f) => !f.endsWith(".local.json")),
+    ...walk("tools").filter((f) => /\.(py|mjs|md|json|bat)$/.test(f)),
   ];
   for (const f of files) {
     const text = readFileSync(join(root, f), "utf8");

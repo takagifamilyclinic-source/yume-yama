@@ -85,7 +85,9 @@ test("5・6年：算数も漢字も単元ごとに10問つくれる", () => {
         assert.equal(qs.length, 10);
         for (const q of qs)
           if (q.kind === "choice") {
-            assert.equal(new Set(q.choices).size, 4, `${u.id}: ${q.text}`);
+            // 「偶数? 奇数?」のように 答えが2つしか無いものは 2つ
+            assert.ok(q.choices.length >= 2 && q.choices.length <= 4, `${u.id}: ${q.text}`);
+            assert.equal(new Set(q.choices).size, q.choices.length, `${u.id}: ${q.text}`);
             assert.ok(q.choices.includes(q.answer));
           }
       }

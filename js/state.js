@@ -2,6 +2,8 @@
 import { unitById } from "./units.js";
 import { emptyRecord, evidenceDates } from "./badge.js";
 import { levelOf } from "./level.js";
+import { applyNotes, MAX_NOTES, NOTE_GAPS } from "./notebook.js";
+import { enemyById, foesFromRecord, MAX_FOE } from "./enemies.js";
 import {
   pickQuests,
   streakAfter,
@@ -40,6 +42,12 @@ function defaultProfile(id, name, grade, showYama) {
     gates: {},
     // 学年をたしかめた年度（4月はじまり）。4月を過ぎたら、おうちの人にたずねる
     gradeYear: null,
+    // まちがいノート（js/notebook.js）と、日ごとの勉強の記録（1週間のまとめ用）
+    notes: [],
+    graduated: 0,
+    log: [],
+    // やっつけた てき（てきの ずかん）。{ "enemy-g1-math": 回数 }
+    foes: {},
   };
 }
 
@@ -161,7 +169,87 @@ function gameFields(rp) {
     rp.gradeYear <= 2200
       ? rp.gradeYear
       : null;
-  return { daily, streak, shards, companion, gates, gradeYear };
+  return {
+    daily,
+    streak,
+    shards,
+    companion,
+    gates,
+    gradeYear,
+    notes: storedNotes(rp.notes),
+    graduated: nat(rp.graduated, 100000),
+    log: storedLog(rp.log),
+  };
+}
+
+// まちがいノート：形の おかしい行・もう無い単元の行は 捨てる
+function storedNotes(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter(
+      (n) =>
+        isObj(n) &&
+        unitById(n.u)?.available &&
+        typeof n.k === "string" &&
+        n.k.length > 0 &&
+        n.k.length <= 24 &&
+        isRealDate(n.due) &&
+        isInt(n.st) &&
+        n.st >= 0 &&
+        n.st < NOTE_GAPS.length,
+    )
+    .map(({ u, k, due, st }) => ({ u, k, due, st }))
+    .slice(-MAX_NOTES);
+}
+
+// てきの ずかん。まだ 項目が 無い（前の版の）記録なら、単元と 関門の 記録から 数える
+function storedFoes(row, units, gates) {
+  if (!isObj(row)) return foesFromRecord(units, gates);
+  const out = {};
+  for (const [id, n] of Object.entries(row)) if (enemyById(id) && nat(n, MAX_FOE)) out[id] = nat(n, MAX_FOE);
+  return out;
+}
+
+// 日ごとの記録 { d: 日付, s: {教科: [といた数, せいかい数]}, sec: といていた 秒 }
+export const LOG_DAYS = 62;
+const LOG_SUBJECTS = ["math", "kanji", "rika", "shakai"];
+function storedLog(rows) {
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const r of rows) {
+    if (!isObj(r) || !isRealDate(r.d) || !isObj(r.s)) continue;
+    if (out.some((x) => x.d === r.d)) continue;
+    const s = {};
+    for (const k of LOG_SUBJECTS) {
+      const v = r.s[k];
+      if (Array.isArray(v) && isInt(v[0]) && isInt(v[1]) && v[0] > 0 && v[1] >= 0 && v[1] <= v[0])
+        s[k] = [v[0], v[1]];
+    }
+    out.push({ d: r.d, s, sec: nat(r.sec, 86400) });
+  }
+  return out.sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-LOG_DAYS);
+}
+
+// 1回といた分を、まちがいノートと 日ごとの記録に 入れる。
+//   results = [{unitId, k, ok}]（まちがい直しは 入れない）、isNote = ノートの問題を やった回
+export function recordStudy(state, profileId, results, todayStr, { sec = 0, isNote = false } = {}) {
+  if (!isRealDate(todayStr)) throw new Error("日付が不正");
+  return withProfile(state, profileId, (p) => {
+    const r = applyNotes(p.notes, results, todayStr, isNote);
+    p.notes = r.notes;
+    p.graduated = (p.graduated ?? 0) + r.graduated;
+    let day = (p.log ??= []).find((x) => x.d === todayStr);
+    if (!day) p.log.push((day = { d: todayStr, s: {}, sec: 0 }));
+    for (const x of results) {
+      const sub = unitById(x.unitId)?.subject;
+      if (!sub) continue;
+      const row = (day.s[sub] ??= [0, 0]);
+      row[0] += 1;
+      if (x.ok) row[1] += 1;
+    }
+    day.sec = nat(day.sec + sec, 86400);
+    p.log = p.log.sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-LOG_DAYS);
+  });
 }
 
 // その日の最初にクエストを決める。同じ日・時計がもどった日は何も変えない。
@@ -191,14 +279,20 @@ export function rollDaily(state, profileId, todayStr) {
 // key＝単元の id か "gate:math-3" か "check:math-2"。同じ key は1日1回（かんたんな単元のくりかえしで ためないため）、
 // やっつけるまでは数えない（何度でも やりなおせる）。はじめのチェックは たたかいでないので、半分で よい。
 const okFreeKey = (k) =>
+  k === "note" ||
   !!unitById(k) ||
   /^(gate|check):(math|kanji|rika|shakai)-[1-6]$/.test(k);
 // 「やっつけた」になる割合。けっかの画面（play.js）も これを使う
 export const WIN_RATE = 0.7;
 export const GATE_RATE = 0.9;
 const CHECK_RATE = 0.5;
+// まちがいノートは にがてな問題ばかり なので、半分で よい
 const freeRate = (key) =>
-  key.startsWith("gate:") ? GATE_RATE : key.startsWith("check:") ? CHECK_RATE : WIN_RATE;
+  key.startsWith("gate:")
+    ? GATE_RATE
+    : key.startsWith("check:") || key === "note"
+      ? CHECK_RATE
+      : WIN_RATE;
 export function freeStudyResult(profile, key, correct, total, todayStr) {
   if (!(total > 0) || correct / total < freeRate(key)) return "low";
   const d = profile.daily;
@@ -271,6 +365,14 @@ export function completeQuest(
       p.daily.chest = true;
       p.shards = Math.min(MAX_SHARDS, p.shards + 1);
     }
+  });
+}
+
+// てきを やっつけた（ずかんに のる）
+export function beatFoe(state, profileId, foeId) {
+  if (!enemyById(foeId)) throw new Error(`てきが不正: ${foeId}`);
+  return withProfile(state, profileId, (p) => {
+    p.foes = { ...p.foes, [foeId]: Math.min(MAX_FOE, (p.foes?.[foeId] ?? 0) + 1) };
   });
 }
 
@@ -368,6 +470,7 @@ export function migrate(raw) {
           mastered: r.mastered === true,
         };
       }
+    const game = gameFields(rp);
     out.profiles.push({
       id: rp.id,
       name: typeof rp.name === "string" && rp.name ? rp.name : d.name,
@@ -395,7 +498,8 @@ export function migrate(raw) {
       levelFloor: Number.isFinite(rp.levelFloor)
         ? Math.min(MAX_LEVEL_FLOOR, Math.max(0, Math.floor(rp.levelFloor)))
         : 0,
-      ...gameFields(rp),
+      ...game,
+      foes: storedFoes(rp.foes, units, game.gates),
     });
   }
   return out;

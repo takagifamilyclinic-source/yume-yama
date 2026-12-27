@@ -14,6 +14,9 @@ import { KANJI_G1 } from "../data/kanji/g1.js";
 import { KANJI_G2 } from "../data/kanji/g2.js";
 import { KANJI_G3 } from "../data/kanji/g3.js";
 import { KANJI_G4 } from "../data/kanji/g4.js";
+import { figHTML } from "../js/ui/fig.js";
+import { rich, withoutTerms } from "../js/ui/rich.js";
+import { seeded } from "./helpers.mjs";
 
 const KANJI = /[一-鿿]/;
 const upTo = (n) =>
@@ -28,6 +31,9 @@ const SIDE = UNITS.filter(
   (u) => u.subject === "rika" || u.subject === "shakai",
 );
 const prof = (s, id = "p1") => s.profiles.find((p) => p.id === id);
+const figs = (it) => [it.fig, ...(it.pics ?? []), it.show].filter(Boolean);
+// 図の中に 書いて ある 字
+const inFig = (f) => figHTML(f).replace(/<[^>]*>/g, " ");
 
 test("理科・社会は 3・4年に 単元が ある", () => {
   for (const s of ["rika", "shakai"])
@@ -44,8 +50,9 @@ test("どの問題も 4択が そろい、こたえは 1つだけ", () => {
       assert.equal(it.wrong.length, 3, `${u.id}: ${it.text}`);
       const all = [it.answer, ...it.wrong];
       assert.equal(new Set(all).size, 4, `${u.id}: 選択肢が重なる ${it.text}`);
-      assert.ok(!texts.has(it.text), `${u.id}: 同じ問題 ${it.text}`);
-      texts.add(it.text);
+      const key = it.text + JSON.stringify([it.fig, it.pics]);
+      assert.ok(!texts.has(key), `${u.id}: 同じ問題 ${it.text}`);
+      texts.add(key);
     }
   }
 });
@@ -53,7 +60,7 @@ test("どの問題も 4択が そろい、こたえは 1つだけ", () => {
 test("文の漢字は その学年まで（3年＝小3まで・4年＝小4まで）", () => {
   for (const u of SIDE)
     for (const it of u.items)
-      for (const str of [it.text, it.answer, ...it.wrong, it.explanation])
+      for (const str of [it.text, it.answer, ...it.wrong, it.explanation, ...figs(it).map((f) => inFig(f).replace("横断禁止", ""))]) // ひょうしきの 実物の 字
         for (const ch of str)
           if (KANJI.test(ch) && ch !== "卍") // 卍は 地図記号そのもの
             assert.ok(OK[u.grade].has(ch), `${u.id}: 「${ch}」 / ${str}`);
@@ -64,9 +71,13 @@ test("10問の回は 同じ問題が 重ならない・まちがい直しは 同
     const qs = buildUnitSession(u.id, 10);
     assert.equal(new Set(qs.map((q) => q.target)).size, 10, u.id);
     for (const q of qs) assert.ok(q.choices.includes(q.answer));
-    const r = retryQuestion(qs[0]);
-    assert.equal(r.target, qs[0].target);
-    assert.equal(r.answer, qs[0].answer);
+    for (const q of qs) {
+      const r = retryQuestion(q);
+      assert.equal(r.target, q.target);
+      assert.ok(r.retry);
+      if (q.cfig) assert.equal(r.cfig[r.choices.indexOf(r.answer)], q.cfig[q.choices.indexOf(q.answer)], q.text);
+      else assert.equal(r.answer, q.answer);
+    }
   }
   assert.equal(buildGateSession(3, "rika").length, 10);
 });
@@ -116,4 +127,91 @@ test("3年の つづきは 算数・漢字・理科・社会を じゅんに 回
   const p = prof(defaultState());
   const subs = [0, 1, 2, 3].map((r) => pickMore(p, "2026-12-05", r).subject);
   assert.deepEqual(new Set(subs), new Set(["math", "kanji", "rika", "shakai"]));
+});
+
+test("図の問題：どの図も 描ける・こわれた数が 無い・絵を えらぶ問題は 4まいとも ちがう絵", () => {
+  let n = 0;
+  for (const u of SIDE)
+    for (const it of u.items) {
+      if (!it.fig && !it.pics) continue;
+      n++;
+      const at = `${u.id}: ${it.text}`;
+      for (const f of figs(it)) {
+        const out = figHTML(f);
+        assert.ok(out.length > 60, `${at} ${f.t}`);
+        assert.ok(!/NaN|undefined|Infinity|null/.test(out), `${at} ${JSON.stringify(f)}`);
+        // 読み上げの 名前に 答えを 書かない
+        const label = /aria-label="([^"]*)"/.exec(out)?.[1] ?? "";
+        if (f !== it.show && it.answer.length > 1) assert.ok(!label.includes(it.answer), `${at} → ${label}`);
+      }
+      if (it.pics) {
+        assert.equal(it.pics.length, 4, at);
+        assert.equal(new Set(it.pics.map(figHTML)).size, 4, at);
+        assert.ok(!/[アイウエ]は|[アイウエ]が/.test(it.explanation), `${at} 絵は まぜるので、せつめいに ア〜エを 書かない`);
+      }
+      // 図に ？が あるのに 問いが ない、その 反対も ない
+      if (it.fig && /？/.test(it.text)) assert.ok(inFig(it.fig).includes("？"), at);
+      for (const c of ["ア", "イ", "ウ", "エ"])
+        if ([it.answer, ...it.wrong].includes(c)) assert.ok(inFig(it.fig).includes(c), `${at} 図に ${c}が ない`);
+    }
+  assert.ok(n >= 120, `図の問題 ${n}問`);
+});
+
+test("図の問題：10問の うち 4問より 多く 入る・えらんだ絵の 名前を 教える・答えの絵を 見せる", () => {
+  const rng = seeded(1227);
+  for (const u of SIDE) {
+    const n = u.items.filter((it) => it.fig || it.pics).length;
+    for (let i = 0; i < 20; i++) {
+      const qs = buildUnitSession(u.id, 10, rng);
+      const seen = qs.filter((q) => q.fig || q.cfig);
+      assert.ok(seen.length >= Math.min(4, n), `${u.id} ${seen.length}`);
+      for (const q of qs) {
+        const it = u.items[Number(q.k.slice(1))];
+        assert.equal(q.choices.length, 4);
+        if (it.fig || it.pics) assert.ok(q.steps[0].fig && q.steps[0].text === it.explanation);
+        if (!q.cfig) continue;
+        const right = q.choices.indexOf(q.answer);
+        assert.equal(q.cfig[right], it.pics[0], it.text);
+        q.choices.forEach((c, j) => assert.ok(q.why[c].includes([it.answer, ...it.wrong][it.pics.indexOf(q.cfig[j])]), it.text));
+      }
+    }
+  }
+});
+
+test("図の問題：正しい絵の 場所は かたよらない・図の中の ア〜エは じゅんに ならぶ", () => {
+  const rng = seeded(7);
+  const at = { ア: 0, イ: 0, ウ: 0, エ: 0 };
+  let all = 0;
+  for (const u of SIDE)
+    for (let i = 0; i < 12; i++)
+      for (const q of buildUnitSession(u.id, 10, rng)) {
+        const abc = q.choices.filter((c) => /^[アイウエ]$/.test(c));
+        assert.deepEqual(abc, abc.slice().sort());
+        if (q.cfig) at[q.answer]++, all++;
+      }
+  for (const n of Object.values(at)) assert.ok(n > all * 0.18 && n < all * 0.32, JSON.stringify(at));
+});
+
+test("4年の 理科・社会：小4で 習う漢字には ふりがなが つく（3年の子も 読める）・読みを まちがえない", () => {
+  const say = (s) => rich(s).replace(/<ruby>[^<]*<rt>([^<]*)<\/rt><\/ruby>/g, "$1").replaceAll("\u200b", "");
+  for (const u of SIDE)
+    for (const it of u.items)
+      for (const s of [it.text, it.answer, ...it.wrong, it.explanation])
+        for (const ch of withoutTerms(s)) if (KANJI.test(ch) && ch !== "卍") assert.ok(OK[3].has(ch), `${u.id}: 「${ch}」に ふりがなが 無い / ${s}`);
+  for (const [a, b] of [
+    ["星ざの 位置は?", "星ざの いちは?"],
+    ["見る 方位を 下に", "見る ほういを 下に"],
+    ["川の 水位", "川の すいい"],
+    ["輪を 熱すると", "わを ねっすると"],
+    ["熱が つたわる", "ねつが つたわる"],
+    ["冷めるまで 待つ。冷やす。冷ぞう庫", "さめるまで 待つ。ひやす。れいぞう庫"],
+    ["伝える。伝しょうひ", "つたえる。でんしょうひ"],
+    ["ちゅうしゃ器。うるしの 器", "ちゅうしゃき。うるしの うつわ"],
+    ["変わる。変化。大変", "かわる。へんか。たいへん"],
+    ["鹿児島県と 徳島県と 広島県", "かごしまけんと とくしまけんと 広しま県"],
+  ])
+    assert.equal(say(a), b);
+  // 行の おわりで 分かれると 読みにくい ことば
+  assert.equal(rich("－極から"), "－\u2060<ruby>極<rt>きょく</rt></ruby>から");
+  assert.equal(rich("エ→ウ→イ→ア。"), '<span class="nw">エ→ウ→イ→ア</span>。');
 });

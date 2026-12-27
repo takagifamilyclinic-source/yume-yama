@@ -1,9 +1,11 @@
 // バトルの舞台。出題・採点はしない。見せ方だけ。
 // 主人公に体力は無く、負けて終わることは無い。
+// 舞台は 画面いっぱいに 広がり、2人は「まど」（あいている所）に 立つ。まどの場所は frame() で わたす。
 import { h, s } from "./dom.js";
 import { t } from "../strings.js";
 import { heroEl, heroTier } from "./hero.js";
 import { enemyPic, enemyNames, nakamaPic } from "./pic.js";
+import { enemyOf } from "../enemies.js";
 import { sfx } from "./sfx.js";
 
 function replay(el, cls) {
@@ -21,9 +23,6 @@ const shape = (points, fill, size) =>
     s("polygon", { points, fill, stroke: "#ffffff", "stroke-width": 6, "stroke-linejoin": "round" }),
   );
 const BOLT_COLOR = { p1: "#5cc8ff", p2: "#ff8fc7" };
-const still = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 // 3Dの舞台は、あとから読みこむ。読めない・使えない端末では、平らな絵のまま。
 // 住所の後ろに ?flat を付けると、はじめから平らな絵で出す（見くらべ用）。
 const want3d = () => {
@@ -36,6 +35,7 @@ const want3d = () => {
 
 export function battleStage(profile, { grade, subject, boss, total }) {
   const g = profile.grade;
+  const who = enemyOf(grade, subject, boss);
   const hero = h(
     "div",
     { class: "battle-hero" },
@@ -49,10 +49,19 @@ export function battleStage(profile, { grade, subject, boss, total }) {
   const pips = Array.from({ length: total }, () => h("span", { class: "hp-pip" }));
   const hp = h("div", { class: "hp", role: "img", "aria-label": `${t("battle.enemy", g)} ${total}` }, pips);
   const combo = h("div", { class: "combo", role: "status" });
-  const el = h("div", { class: "battle" }, hero, combo, h("div", { class: "battle-side" }, hp, enemy));
+  const flat = h("div", { class: "battle-flat" }, hero, enemy);
+  const hud = h(
+    "div",
+    { class: "battle-hud" + (boss ? " is-boss" : "") },
+    h("span", { class: "battle-name", text: who.name }),
+    hp,
+  );
+  const el = h("div", { class: `battle battle-g${grade}` }, flat, hud, combo);
   let left = total;
   let run = 0;
   let view = null;
+  let ended = null;
+  let rect = null;
   if (want3d())
     import("./battle3d.js")
       .then((m) =>
@@ -65,17 +74,16 @@ export function battleStage(profile, { grade, subject, boss, total }) {
           profileId: profile.id,
           grade,
           boss,
-          calm: still(),
         }),
       )
       .then((v) => {
         if (!v) return;
         view = v;
         el.classList.add("is-3d");
+        if (rect) view.frame(rect, true);
         if (ended !== null) view.end(ended);
       })
       .catch((e) => console.warn("3Dの舞台を出せないので、平らな絵で続けます", e));
-  let ended = null;
 
   // こうげきの見た目（星がとぶ・はじける・数字がとぶ）。終わったら消す。
   const mid = (node) => {
@@ -94,20 +102,27 @@ export function battleStage(profile, { grade, subject, boss, total }) {
     setTimeout(() => node.remove(), delay + 1200);
     return node;
   }
+  // 場面を とばしたとき、前の 数字や「かいしんの いちげき」が あとから 出て 重ならないように 片づける
+  let late = [];
+  function sweep() {
+    late.forEach(clearTimeout);
+    late = [];
+    for (const n of [...el.children]) if (n.classList.contains("fx")) n.remove();
+  }
   function attackFx(big) {
     if (view) {
       view.hit(big);
       const wait = big ? 1260 : 660;
       // カメラが寄ってから数字を出す
-      setTimeout(() => {
+      const id = setTimeout(() => {
         const p = view.enemyPoint();
         const dmg = String(big ? 30 + run * 5 : 10 + run * 2);
-        fx("fx-dmg" + (big ? " is-big" : ""), { x: p.x, y: Math.max(44, p.y) }, dmg);
-        if (big) fx("fx-crit", { x: el.clientWidth / 2, y: 78 }, h("span", { html: t("battle.crit", g) }));
+        fx("fx-dmg" + (big ? " is-big" : ""), { x: p.x, y: Math.max(70, p.y) }, dmg);
+        if (big) fx("fx-crit", { x: el.clientWidth / 2, y: Math.max(96, el.clientHeight * 0.16) }, h("span", { html: t("battle.crit", g) }));
       }, wait);
+      late.push(id);
       return;
     }
-    if (still()) return;
     const from = mid(hero);
     const to = mid(enemy);
     const color = BOLT_COLOR[profile.id] ?? "#ffd76a";
@@ -121,11 +136,10 @@ export function battleStage(profile, { grade, subject, boss, total }) {
   }
   function ouchFx() {
     if (view) return view.miss();
-    if (still()) return;
     fx("fx-burst is-ouch", mid(hero), shape(BURST, "#c9c2d6", 64), 150);
   }
   function winFx() {
-    if (view || still()) return;
+    if (view) return;
     const to = mid(enemy);
     [[-44, -30, 0], [40, -44, 120], [-10, 26, 240], [50, 20, 360]].forEach(([dx, dy, d]) =>
       fx("fx-burst", { x: to.x + dx, y: to.y + dy }, shape(STAR, "#ffd76a", 54), d),
@@ -134,40 +148,54 @@ export function battleStage(profile, { grade, subject, boss, total }) {
 
   return {
     el,
-    // counts=false は、まちがい直し（体力は動かさない）
+    // 2人が立つ「まど」の場所（舞台の左上から）。instant … すぐに そこへ
+    frame(r, instant = false) {
+      rect = r;
+      el.style.setProperty("--wx", `${r.x}px`);
+      el.style.setProperty("--wy", `${r.y}px`);
+      el.style.setProperty("--ww", `${r.w}px`);
+      el.style.setProperty("--wh", `${r.h}px`);
+      view?.frame(r, instant);
+    },
+    // counts=false は、まちがい直し（体力は動かさない）。どちらも、場面の長さ（ミリ秒）を返す
     hit(counts = true) {
-      el.classList.add("is-cine");
+      sweep();
       sfx("ok");
       replay(hero, "is-attack");
       replay(enemy, "is-hit");
       if (counts) run += 1;
       // 3問つづけて正解すると、大きな一げき
-      attackFx(counts && run >= 3);
-      if (!counts) return;
-      if (left > 0) pips[--left].classList.add("is-gone");
+      const big = counts && run >= 3;
+      attackFx(big);
+      const ms = !view ? 700 : big ? 2050 : 1350;
+      if (!counts) return ms;
+      if (left > 0) {
+        const pip = pips[--left];
+        setTimeout(() => pip.classList.add("is-gone"), view ? (big ? 1260 : 660) : 220);
+      }
       hp.setAttribute("aria-label", `${t("battle.enemy", g)} ${left}`);
       combo.innerHTML = run >= 2 ? t("battle.combo", g, { n: run }) : "";
       combo.className = "combo" + (run >= 2 ? " is-on" : "");
       if (run >= 2) replay(combo, "is-pop");
+      return ms;
     },
     miss(counts = true) {
-      el.classList.add("is-cine");
+      sweep();
       sfx("ng");
       replay(enemy, "is-attack");
       replay(hero, "is-hit");
       ouchFx();
-      if (!counts) return;
+      const ms = view ? 1250 : 650;
+      if (!counts) return ms;
       run = 0;
       combo.innerHTML = "";
       combo.className = "combo";
-    },
-    // つぎの問題へ（こたえのあと広げていた舞台を、もとの高さにもどす）
-    ready() {
-      el.classList.remove("is-cine");
+      return ms;
     },
     end(defeated) {
+      sweep();
       ended = defeated;
-      el.classList.add("is-cine");
+      el.classList.add("is-ended");
       view?.end(defeated);
       sfx(defeated ? "win" : "away");
       if (defeated) winFx();

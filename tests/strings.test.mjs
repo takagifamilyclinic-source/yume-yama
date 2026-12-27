@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { STRINGS, t, unitLabel, dateLabel } from "../js/strings.js";
+import { STRINGS, t, unitLabel, dateLabel, softStop } from "../js/strings.js";
 import { unitById } from "../js/units.js";
 import { KANJI_G1 } from "../data/kanji/g1.js";
 import { KANJI_G2 } from "../data/kanji/g2.js";
@@ -61,7 +61,14 @@ test("varsの値はエスケープされる", () => {
 });
 
 test("ゆめのやまの但し書きがある", () => {
-  assert.equal(t("yama.caveat", 1), "これは めやす。きまっては いない。");
+  assert.equal(t("yama.caveat", 1).replaceAll("\u200b", ""), "これは めやす。きまっては いない。");
+});
+
+test("「、」「。」の あとに、折り返してよい 見えない切れ目が 入る（Safari 用）", () => {
+  assert.equal(softStop("もんだいは、3にちご、7にちごにも。"), "もんだいは、\u200b3にちご、\u200b7にちごにも。");
+  // 空白・記号・タグの 前には 入れない
+  assert.equal(softStop("はい、 どうぞ。」と。）<b>"), "はい、 どうぞ。」と。）<b>");
+  assert.equal(softStop("おわり。<b>"), "おわり。<b>");
 });
 
 test("unitLabelとdateLabel", () => {

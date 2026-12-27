@@ -1,14 +1,18 @@
-// 山のぼり地図（単元えらび）。はじめのチェックの入口もここ。
+// 山のぼりの地図（単元えらび）。はじめのチェックの入口もここ。
 // ふもと（1年）から ちょう上（6年）へ続く1本の道。カギはかけない。
-import { h, s } from "./dom.js";
-import { t, unitLabel, dateLabel } from "../strings.js";
-import { page, badgeChip } from "./common.js";
+import { h } from "./dom.js";
+import { t, unitLabel, softLabel, dateLabel } from "../strings.js";
+import { page, badgeChip, navBar } from "./common.js";
 import { needText } from "./play.js";
-import { heroSrc } from "./hero.js";
-import { unitsOf, GRADES, subjectsFor } from "../units.js";
-import { badgeOf } from "../badge.js";
+import { subjectsFor } from "../units.js";
 import { placementTargets } from "../placement.js";
-import { bossName } from "./pic.js";
+import { buildUnitSession } from "../session.js";
+import { fieldFor } from "./field.js";
+import { drawFlatMap } from "./flatmap.js";
+import { enemyPic } from "./pic.js";
+import { enemyOf } from "../enemies.js";
+import { figHTML } from "./fig.js";
+import { rich } from "./rich.js";
 
 function placementView(ctx) {
   const p = ctx.profile();
@@ -34,48 +38,27 @@ function placementView(ctx) {
   ];
 }
 
-const W = 600;
-const STEP = 92;
-const PAD_TOP = 90;
-const PAD_BOTTOM = 80;
-const MEDAL = new Set(["bronze", "silver", "gold", "mastered"]);
-const NODE_FILL = {
-  none: "#fff6df",
-  tried: "#fff6df",
-  weak: "#ffd9c9",
-  soon: "#d9d3c4",
-  bronze: "#fff6df",
-  silver: "#fff6df",
-  gold: "#fff6df",
-  mastered: "#fff6df",
-};
-
-// 道のマスを下（1年）から順に並べる
-export function mapNodes(profile, subject) {
-  const nodes = [];
-  for (const grade of GRADES) {
-    for (const u of unitsOf(grade, subject))
-      nodes.push({
-        kind: "unit",
-        unit: u,
-        grade,
-        badge: u.available ? badgeOf(profile.units[u.id]).badge : "soon",
-      });
-    if (unitsOf(grade, subject).some((u) => u.available))
-      nodes.push({
-        kind: "gate",
-        grade,
-        key: `${subject}-${grade}`,
-        date: profile.gates[`${subject}-${grade}`] ?? null,
-      });
+// どんな問題が 出るかの 見本
+function preview(unit) {
+  if (unit.subject === "kanji")
+    return h(
+      "div",
+      { class: "peek-kanji" },
+      unit.kanji.map((k) => h("span", { text: k })),
+    );
+  let q;
+  try {
+    [q] = buildUnitSession(unit.id, 1);
+  } catch {
+    return null;
   }
-  // 主人公が立つマス：自分の学年より上で、まだ銅になっていない最初の単元
-  const open = (n) =>
-    n.kind === "unit" && ["none", "tried", "weak"].includes(n.badge);
-  let here = nodes.findIndex((n) => open(n) && n.grade >= profile.grade);
-  if (here < 0) here = nodes.findIndex(open);
-  if (here < 0) here = nodes.length - 1;
-  return { nodes, here };
+  return h(
+    "div",
+    { class: "peek" },
+    h("p", { html: rich(q.text) }),
+    q.fig ? h("div", { class: "peek-fig", html: figHTML(q.fig) }) : null,
+    q.cfig ? h("div", { class: "peek-pics" }, q.cfig.map((f) => h("div", { html: figHTML(f) }))) : null,
+  );
 }
 
 export function mount(el, ctx, params = {}) {
@@ -89,193 +72,192 @@ export function mount(el, ctx, params = {}) {
 
   const SUBJECTS = subjectsFor(g);
   let subject = SUBJECTS.includes(params.subject) ? params.subject : SUBJECTS[0];
-  const tabs = h("div", { class: "tabs", role: "tablist" });
-  const body = h("div", { class: "map-wrap" });
-  const sheet = h("div", { class: "map-sheet", hidden: true });
+  let field = null;
+  let view = null;
 
-  function openSheet(node) {
-    const kids = [];
-    if (node.kind === "unit") {
-      const rec = p.units[node.unit.id];
-      kids.push(
-        h("h2", { class: "sheet-title", text: unitLabel(node.unit, g) }),
-        badgeChip(node.badge, g, true, 56),
-        h("p", { class: "lead", html: needText(rec, g, ctx.today()) }),
-        h("button", {
-          class: "big-btn primary",
+  const slot = h("div", { class: "world-slot" });
+  const tabs = h("div", { class: "world-tabs", role: "tablist" });
+  const rail = h("div", { class: "world-rail" });
+  const sheet = h("section", { class: "world-sheet", hidden: true });
+  const hereBtn = h("button", {
+    class: "world-here",
+    type: "button",
+    html: t("map.toMe", g),
+    onClick: () => {
+      closeSheet();
+      view?.goTo(field.here);
+    },
+  });
+  const root = h(
+    "div",
+    { class: "world is-map" },
+    slot,
+    tabs,
+    placementTargets(p).length > 0
+      ? h("button", {
+          class: "world-check",
           type: "button",
-          html: t("map.start", g),
-          onClick: () => ctx.go("play", { unitId: node.unit.id }),
-        }),
-      );
-    } else {
-      kids.push(
-        h("h2", { class: "sheet-title", html: t("map.gate", g, { g: node.grade }) }),
-        h("p", {
-          class: "lead",
-          html: node.date
-            ? t("map.gateDone", g, { date: dateLabel(node.date, g) })
-            : t("battle.gateNeed", g),
-        }),
-        h("button", {
-          class: "big-btn primary",
-          type: "button",
-          html: t("map.gateStart", g),
-          onClick: () =>
-            ctx.go("play", { gate: { grade: node.grade, subject } }),
-        }),
-      );
-    }
-    kids.push(
-      h("p", { class: "coin-rule", html: t("coin.rule", g) }),
-      h("button", {
-        class: "link-btn",
-        type: "button",
-        html: t("zukan.close", g),
-        onClick: () => (sheet.hidden = true),
-      }),
-    );
-    sheet.replaceChildren(...kids);
-    sheet.hidden = false;
-    sheet.querySelector(".big-btn").focus();
+          html: t("home.placement", g),
+          onClick: () => ctx.go("pick", { placement: true }),
+        })
+      : null,
+    rail,
+    hereBtn,
+    sheet,
+    navBar(ctx, "pick"),
+  );
+
+  function closeSheet() {
+    sheet.hidden = true;
+    root.classList.remove("has-sheet");
+    view?.frame(open3());
+  }
+  // 右の 学年ボタンの 分は あけておく
+  const open3 = () => ({ x: 0, y: 0, w: root.clientWidth - 78, h: root.clientHeight - 40 });
+  // 紙の となりの あいている所に、えらんだ マスが 来るように する
+  function besideSheet() {
+    const W = root.clientWidth;
+    const H = root.clientHeight;
+    const x = sheet.offsetLeft;
+    const y = sheet.offsetTop;
+    view?.frame(x > W * 0.3 ? { x: 0, y: 0, w: x, h: H } : { x: 0, y: 0, w: W, h: Math.max(160, y) });
   }
 
-  function draw() {
-    tabs.replaceChildren(
-      ...SUBJECTS.map((sub) =>
+  function openSheet(node, i) {
+    const isUnit = node.kind === "unit";
+    const rec = isUnit ? p.units[node.unit.id] : null;
+    const last = rec?.tries?.at(-1);
+    const boss = !isUnit;
+    const who = enemyOf(node.grade, subject, boss);
+    sheet.replaceChildren(
+      ...[
         h("button", {
-          class: "tab" + (sub === subject ? " is-current" : ""),
+          class: "sheet-close",
+          type: "button",
+          "aria-label": t("zukan.close", g).replace(/<[^>]+>/g, ""),
+          text: "×",
+          onClick: closeSheet,
+        }),
+        h("h2", {
+          class: "sheet-title",
+          html: isUnit ? null : t("map.gate", g, { g: node.grade }),
+          text: isUnit ? softLabel(unitLabel(node.unit, g)) : null,
+        }),
+        h(
+          "div",
+          { class: "sheet-row" },
+          h("div", { class: "sheet-enemy" }, enemyPic(node.grade, subject, boss, boss ? 104 : 84), h("span", { text: who.name })),
+          h(
+            "div",
+            { class: "sheet-info" },
+            isUnit && node.badge !== "none" && node.badge !== "weak" ? badgeChip(node.badge, g, true, 44) : null,
+            h("p", {
+              html: isUnit
+                ? needText(rec, g, ctx.today())
+                : node.date
+                  ? t("map.gateDone", g, { date: dateLabel(node.date, g) })
+                  : t("battle.gateNeed", g),
+            }),
+            last
+              ? h("p", {
+                  class: "sheet-last",
+                  html: t("map.last", g, { c: last.c, n: last.n, date: dateLabel(last.d, g) }),
+                })
+              : null,
+          ),
+        ),
+        isUnit ? h("p", { class: "peek-head", html: t(subject === "kanji" ? "map.peekKanji" : "map.peek", g) }) : null,
+        isUnit ? preview(node.unit) : null,
+        h("button", {
+          class: "big-btn primary",
+          type: "button",
+          html: t(isUnit ? "map.start" : "map.gateStart", g),
+          onClick: () =>
+            ctx.go("play", isUnit ? { unitId: node.unit.id } : { gate: { grade: node.grade, subject } }),
+        }),
+        h("p", { class: "sheet-coin", html: t("coin.rule", g) }),
+      ].filter(Boolean),
+    );
+    sheet.hidden = false;
+    sheet.scrollTop = 0;
+    root.classList.add("has-sheet");
+    if (view && i !== undefined) {
+      view.goTo(i);
+      view.walkTo(i);
+      besideSheet();
+    }
+    sheet.querySelector(".big-btn.primary").focus({ preventScroll: true });
+  }
+
+  function markGrade(z) {
+    for (const b of rail.children) b.classList.toggle("is-now", Number(b.dataset.g) === z);
+  }
+
+  function open(sub) {
+    subject = sub;
+    sheet.hidden = true;
+    root.classList.remove("has-sheet");
+    tabs.replaceChildren(
+      ...SUBJECTS.map((x) =>
+        h("button", {
+          class: "world-tab" + (x === sub ? " is-current" : ""),
           type: "button",
           role: "tab",
-          "aria-selected": String(sub === subject),
-          html: t(`subject.${sub}`, g),
+          "aria-selected": String(x === sub),
+          html: t(`subject.${x}`, g),
+          onClick: () => x !== subject && open(x),
+        }),
+      ),
+    );
+    field = fieldFor(ctx, sub);
+    view = null;
+    const f = field;
+    const grades = [...new Set(f.nodes.map((n) => n.grade))].reverse();
+    rail.replaceChildren(
+      ...grades.map((x) =>
+        h("button", {
+          class: "rail-btn",
+          type: "button",
+          "data-g": String(x),
+          html: t("map.grade", g, { g: x }),
           onClick: () => {
-            subject = sub;
-            sheet.hidden = true;
-            draw();
+            closeSheet();
+            view?.goGrade(x);
           },
         }),
       ),
     );
-
-    const { nodes, here } = mapNodes(p, subject);
-    const H = PAD_TOP + PAD_BOTTOM + (nodes.length - 1) * STEP;
-    const pos = nodes.map((_, i) => ({
-      x: W / 2 + Math.sin(i * 0.85) * 150,
-      y: H - PAD_BOTTOM - i * STEP,
-    }));
-    const svg = s("svg", {
-      viewBox: `0 0 ${W} ${H}`,
-      class: "map-svg",
-      role: "group",
-      "aria-label": t("nav.map", g).replace(/<[^>]+>/g, ""),
-    });
-    const d = pos.map((q, i) => (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y).join(" ");
-    svg.append(
-      s("path", { d, class: "map-road-edge" }),
-      s("path", { d, class: "map-road" }),
-      s("text", { x: W / 2, y: 34, class: "map-end", "text-anchor": "middle", text: t("map.top", g).replace(/<[^>]+>/g, "") }),
-      s("text", { x: W / 2, y: H - 18, class: "map-end", "text-anchor": "middle", text: t("map.foot", g) }),
-    );
-
-    let hereEl = null;
-    nodes.forEach((n, i) => {
-      const { x, y } = pos[i];
-      const left = x > W / 2; // ラベルは道の内がわに出す
-      const off = n.kind === "gate" || n.badge === "soon" ? null : () => openSheet(n);
-      const label =
-        n.kind === "gate"
-          ? t("map.gate", g, { g: n.grade }).replace(/<[^>]+>/g, "")
-          : unitLabel(n.unit, g);
-      const grp = s("g", {
-        class: `map-node node-${n.kind}` + (n.kind === "unit" ? ` badge-${n.badge}` : n.date ? " is-flag" : ""),
-        transform: `translate(${x.toFixed(1)} ${y})`,
-        role: n.badge === "soon" ? null : "button",
-        tabindex: n.badge === "soon" ? null : 0,
-        "aria-label": label,
-      });
-      if (n.kind === "gate") {
-        grp.append(
-          s("rect", { x: -44, y: -44, width: 88, height: 88, rx: 20, class: "gate-box" }),
-          s("text", { y: 14, "text-anchor": "middle", class: "gate-star", text: "★" }),
-        );
-        // ぬしの絵があれば星の上に重ねる。無ければ星のまま。
-        const boss = s("image", { href: `./assets/${bossName(n.grade)}.webp`, x: -36, y: -40, width: 72, height: 72 });
-        boss.addEventListener("error", () => boss.remove(), { once: true });
-        boss.addEventListener("load", () => grp.querySelector(".gate-star")?.remove(), { once: true });
-        grp.append(boss);
-        if (n.date)
-          grp.append(
-            s("rect", { x: 30, y: -66, width: 5, height: 46, rx: 2, fill: "#fff3d6", stroke: "#47270b", "stroke-width": 2 }),
-            s("path", { d: "M35 -64 L72 -53 L35 -40 Z", fill: "#e23a2e", stroke: "#7a140c", "stroke-width": 2, "stroke-linejoin": "round" }),
-          );
-      } else {
-        grp.append(s("circle", { r: 32, fill: NODE_FILL[n.badge], class: "node-disc" }));
-        if (MEDAL.has(n.badge))
-          grp.append(s("image", { href: `./assets/medal-${n.badge}.webp`, x: -22, y: -31, width: 44, height: 62 }));
-        else if (n.badge === "weak")
-          grp.append(s("text", { y: 11, "text-anchor": "middle", class: "node-mark", text: "!" }));
+    slot.replaceChildren(f.el);
+    const seen = f.view; // ホームから 来たときは、もう できている
+    f.ready.then((v) => {
+      if (f !== field || !root.isConnected) return;
+      if (!v) {
+        // 平らな地図
+        root.classList.add("is-flat");
+        const body = h("div", { class: "map-wrap" });
+        f.el.replaceChildren(body);
+        drawFlatMap(body, p, f, (n) => openSheet(n));
+        return;
       }
-      const tw = Math.min(250, label.length * 19 + 24);
-      const lx = left ? -(n.kind === "gate" ? 54 : 44) - tw : n.kind === "gate" ? 54 : 44;
-      grp.append(
-        s("rect", { x: lx, y: -17, width: tw, height: 34, rx: 10, class: "node-label-bg" }),
-        s("text", { x: lx + tw / 2, y: 6.5, "text-anchor": "middle", class: "node-label", textLength: label.length * 19 + 24 > 250 ? tw - 20 : null, lengthAdjust: "spacingAndGlyphs", text: label }),
-      );
-      const act = n.kind === "gate" ? () => openSheet(n) : off;
-      if (act) {
-        grp.addEventListener("click", act);
-        grp.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            act();
-          }
-        });
+      view = v;
+      v.on.pick = (i) => openSheet(f.nodes[i], i);
+      v.on.zone = markGrade;
+      v.frame(open3(), !seen);
+      v.mode("map", !seen);
+      v.goTo(f.here, !seen);
+      markGrade(v.zone || f.nodes[f.here].grade);
+      // ずかんの「会いに 行く」から 来たときは、その学年へ
+      if (params.grade && params.grade !== f.nodes[f.here].grade) {
+        const to = params.grade;
+        params.grade = null;
+        setTimeout(() => f === field && root.isConnected && sheet.hidden && v.goGrade(to), 500);
       }
-      svg.append(grp);
-      if (i === here) hereEl = grp;
     });
-
-    // 主人公
-    const hp = pos[here];
-    const src = heroSrc(p.id, p.costume);
-    if (src)
-      svg.append(
-        s("image", {
-          href: src,
-          x: hp.x - 42,
-          y: hp.y - 96,
-          width: 84,
-          height: 100,
-          class: "map-hero",
-          preserveAspectRatio: "xMidYMax meet",
-        }),
-      );
-    body.replaceChildren(svg);
-    // 開いたとき、主人公のいるマスが見えるようにする
-    requestAnimationFrame(() =>
-      hereEl?.scrollIntoView({ block: "center", behavior: "auto" }),
-    );
   }
-  draw();
 
-  const hasPlacement = placementTargets(p).length > 0;
-  el.append(
-    page(
-      ctx,
-      "pick",
-      t("nav.map", g),
-      hasPlacement
-        ? h("button", {
-            class: "banner",
-            type: "button",
-            html: t("home.placement", g),
-            onClick: () => ctx.go("pick", { placement: true }),
-          })
-        : null,
-      tabs,
-      body,
-      sheet,
-    ),
-  );
+  el.append(root);
+  document.documentElement.classList.add("no-scroll");
+  open(subject);
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => (sheet.hidden ? closeSheet() : besideSheet())) : null;
+  ro?.observe(root);
 }

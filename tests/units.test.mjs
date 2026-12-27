@@ -10,9 +10,9 @@ test("idは重複しない", () => {
   assert.equal(new Set(UNITS.map((u) => u.id)).size, UNITS.length);
 });
 
-test("算数のavailable単元はmath-genで問題が作れる", () => {
+test("算数は 69単元 すべてで 問題が作れる（じゅんびちゅうは無い）", () => {
   const av = UNITS.filter((u) => u.subject === "math" && u.available);
-  assert.equal(av.length, 36);
+  assert.equal(av.length, 69);
   for (const u of av) assert.equal(buildUnitSession(u.id, 3).length, 3);
 });
 

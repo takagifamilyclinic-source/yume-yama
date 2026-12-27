@@ -26,7 +26,8 @@ test("3年生の対象は1・2年の算数と漢字の4つ、1年生は0", () =>
 test("解ける単元が10以下なら各2問、11以上なら各1問", () => {
   assert.equal(buildPlacement(1, "kanji", seeded(1)).length, 16); // 8単元
   assert.equal(buildPlacement(2, "kanji", seeded(1)).length, 16); // 16単元
-  assert.equal(buildPlacement(1, "math", seeded(1)).length, 8); // 解ける4単元
+  assert.equal(buildPlacement(1, "math", seeded(1)).length, 14); // 7単元
+  assert.equal(buildPlacement(3, "math", seeded(1)).length, 14); // 14単元
 });
 
 const allOk = (grade, subject, per, wrong = []) =>

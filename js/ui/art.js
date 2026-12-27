@@ -199,9 +199,18 @@ export function navIcon(name) {
       }),
     );
   else if (name === "pick")
+    // 折りたたみの 地図と 道
     svg.append(
-      s("path", { d: "M6 26 L8 19 L21 6 L26 11 L13 24 Z", fill: c }),
-      s("path", { d: "M6 26 L8 19 L13 24 Z", fill: "#ffffff", opacity: 0.75 }),
+      s("path", { d: "M3 8 L11 4 L21 8 L29 4 L29 24 L21 28 L11 24 L3 28 Z", fill: c }),
+      s("path", {
+        d: "M7 21 Q11 14 15 18 T25 11",
+        fill: "none",
+        stroke: "#ffffff",
+        "stroke-width": 2.6,
+        "stroke-linecap": "round",
+        "stroke-dasharray": "0.5 4.4",
+      }),
+      s("path", { d: "M25 11 L25 5.5 L28 7 L25 8.5", fill: "#ffffff" }),
     );
   else if (name === "zukan")
     svg.append(

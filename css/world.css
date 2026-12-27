@@ -1,0 +1,778 @@
+/* 山の けしきの 画面（ホーム・地図）。けしきが 画面全体に あり、その上に 紙が のる。 */
+.world {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  background: linear-gradient(#58b7f5, #d9f3ff 60%, #8fd65a);
+  user-select: none;
+  -webkit-user-select: none;
+  --nav: calc(76px + env(safe-area-inset-bottom));
+}
+.world-slot,
+.view3d {
+  position: absolute;
+  inset: 0;
+}
+.world-slot {
+  z-index: 0;
+  isolation: isolate;
+}
+.view3d canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.m3-tags {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.m3-tags:active {
+  cursor: grabbing;
+}
+.m3-tags.is-off {
+  display: none;
+}
+.m3-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 150px;
+  margin: -44px 0 0 -75px;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform-origin: 50% 44px;
+  will-change: transform;
+  touch-action: none;
+}
+.m3-hit {
+  display: block;
+  height: 66px;
+}
+.m3-name {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 12px;
+  border: 2.5px solid var(--wood-dark);
+  border-radius: 12px;
+  background: rgb(255 250 236 / 0.96);
+  color: var(--wood-dark);
+  font-size: 0.92rem;
+  font-weight: 800;
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  transform: translateX(var(--dx, 0));
+}
+.m3-tag.is-here .m3-name {
+  background: linear-gradient(var(--gold-1), var(--gold-2));
+}
+.m3-tag.is-gate .m3-name {
+  background: #5b3a8c;
+  border-color: #2f1a50;
+  color: #fff;
+}
+.m3-tag.is-gate.is-flag .m3-name {
+  background: #2a7a48;
+  border-color: #124a28;
+}
+.m3-tag.b-soon .m3-name {
+  background: #e7e2d6;
+  color: #6b6253;
+}
+.m3-tag:active .m3-name {
+  transform: translate(var(--dx, 0), 2px);
+}
+
+/* ---- 地図の 上の ボタン ---- */
+.world-tabs {
+  position: absolute;
+  z-index: 3;
+  left: max(12px, env(safe-area-inset-left));
+  top: max(12px, env(safe-area-inset-top));
+  display: flex;
+  gap: 8px;
+}
+.world-tab,
+.world-here,
+.world-check,
+.rail-btn {
+  min-height: 48px;
+  padding: 0 20px;
+  border: 3px solid var(--wood);
+  border-radius: 999px;
+  background: rgb(255 246 223 / 0.96);
+  box-shadow: 0 4px 0 var(--wood-dark);
+  color: var(--wood-dark);
+  font-size: 1.05rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.world-tab.is-current {
+  background: linear-gradient(var(--gold-1), var(--gold-2));
+}
+.world-tab:active,
+.world-here:active,
+.world-check:active,
+.rail-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--wood-dark);
+}
+.world-check {
+  position: absolute;
+  z-index: 3;
+  right: max(12px, env(safe-area-inset-right));
+  top: max(12px, env(safe-area-inset-top));
+  background: linear-gradient(#ffb0a0, #ff7d6a);
+}
+.world-rail {
+  position: absolute;
+  z-index: 3;
+  right: max(12px, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  gap: 8px;
+}
+.rail-btn {
+  min-width: 66px;
+  min-height: 46px;
+  padding: 0 12px;
+}
+.rail-btn.is-now {
+  background: linear-gradient(var(--gold-1), var(--gold-2));
+}
+.world-here {
+  position: absolute;
+  z-index: 3;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: calc(var(--nav) + 12px);
+}
+.world .nav {
+  z-index: 6;
+}
+
+/* ---- えらんだ 単元の 紙 ---- */
+.world-sheet {
+  position: absolute;
+  z-index: 4;
+  right: 16px;
+  top: 16px;
+  bottom: calc(var(--nav) + 14px);
+  width: min(420px, 44%);
+  height: fit-content;
+  max-height: calc(100% - var(--nav) - 30px);
+  margin: auto 0;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  padding: 20px 22px;
+  border: 4px solid var(--wood);
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: 0 6px 0 var(--wood-dark);
+  animation: sheet-in 0.28s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+.world-sheet[hidden] {
+  display: none;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+.has-sheet .world-rail,
+.has-sheet .world-check {
+  visibility: hidden;
+}
+.sheet-close {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 46px;
+  height: 46px;
+  border: 2.5px solid var(--wood);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--wood-dark);
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.world-sheet .sheet-title {
+  margin: 0;
+  padding-right: 52px;
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+.sheet-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.sheet-enemy {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+.sheet-info {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.sheet-last {
+  font-size: 0.92rem;
+  color: #6a5638;
+}
+.peek-head {
+  margin-bottom: -6px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #6a5638;
+}
+.peek {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 2px solid #ead9b4;
+  border-radius: 14px;
+  background: #fff;
+  font-weight: 700;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.peek-fig {
+  --figh: min(20dvh, 150px);
+  display: grid;
+  justify-items: center;
+}
+.peek-pics {
+  --figh: min(12dvh, 92px);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+  justify-items: center;
+}
+.peek-kanji {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.peek-kanji span {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 2px solid #ead9b4;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 1.7rem;
+  font-weight: 700;
+}
+.world-sheet .big-btn {
+  min-height: 62px;
+  margin: 0;
+  font-size: 1.3rem;
+}
+.sheet-coin {
+  font-size: 0.85rem;
+  color: #6a5638;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 3Dが 使えない端末：平らな地図を 上下に 送る */
+.world.is-flat .view3d {
+  overflow: auto;
+  padding: 76px 12px calc(var(--nav) + 20px);
+  background: url("../assets/bg-home.webp") 50% / cover;
+}
+.world.is-flat .map-wrap {
+  max-width: 660px;
+  margin: 0 auto;
+}
+.world.is-flat .world-rail,
+.world.is-flat .world-here {
+  display: none;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .world-sheet {
+    left: 12px;
+    right: 12px;
+    top: auto;
+    width: auto;
+    max-width: 640px;
+    max-height: min(58%, 620px);
+    margin: 0 auto;
+  }
+}
+@media (max-width: 639px) {
+  .world-tab {
+    min-height: 42px;
+    padding: 0 13px;
+    font-size: 0.95rem;
+  }
+  .world-tabs {
+    gap: 5px;
+  }
+  .world-check {
+    top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+    left: max(12px, env(safe-area-inset-left));
+    right: auto;
+    min-height: 42px;
+    font-size: 0.92rem;
+  }
+  .m3-tag {
+    width: 116px;
+    margin-left: -58px;
+  }
+  .m3-name {
+    padding: 2px 8px;
+    font-size: 0.78rem;
+  }
+  .rail-btn {
+    min-width: 52px;
+    min-height: 42px;
+    padding: 0 6px;
+    font-size: 0.9rem;
+  }
+  .world-sheet {
+    gap: 8px;
+    padding: 14px 16px;
+  }
+}
+
+/* ================= ホーム ================= */
+.hm-me {
+  position: absolute;
+  z-index: 3;
+  left: max(14px, env(safe-area-inset-left));
+  top: max(14px, env(safe-area-inset-top));
+  width: 268px;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 3px solid var(--wood);
+  border-radius: 20px;
+  background: rgb(255 246 223 / 0.94);
+  box-shadow: 0 5px 0 var(--wood-dark);
+}
+.hm-me-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hm-lv {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  min-width: 58px;
+  padding: 2px 8px 4px;
+  border: 2.5px solid var(--wood);
+  border-radius: 14px;
+  background: linear-gradient(var(--gold-1), var(--gold-2));
+  line-height: 1.1;
+}
+.hm-lv small {
+  font-size: 0.66rem;
+  font-weight: 800;
+}
+.hm-lv b {
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+.hm-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+.hm-me-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hm-me-foot .hm-switch {
+  margin-inline-end: auto;
+}
+.hm-me .gear {
+  position: static;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2.5px solid var(--wood);
+  background: #fff;
+  color: #8a6a3c;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.hm-bars {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) minmax(1.5em, max-content);
+  align-items: center;
+  gap: 5px 9px;
+}
+.hm-bars .bar-row {
+  display: contents;
+}
+.hm-switch {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 2px solid var(--wood);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--wood-dark);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+.hm-side {
+  position: absolute;
+  z-index: 3;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: calc(var(--nav) + 14px);
+  display: flex;
+  gap: 12px;
+}
+.hm-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 66px;
+  padding: 6px 18px 6px 12px;
+  border: 3px solid var(--wood);
+  border-radius: 20px;
+  background: rgb(255 246 223 / 0.95);
+  box-shadow: 0 5px 0 var(--wood-dark);
+  color: var(--wood-dark);
+  text-align: start;
+  text-decoration: none;
+}
+.hm-btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--wood-dark);
+}
+.hm-btn:disabled {
+  opacity: 0.86;
+}
+.hm-btn-body {
+  display: grid;
+  line-height: 1.3;
+}
+.hm-btn-body b {
+  font-size: 1.05rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.hm-btn-body small {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.hm-btn.has {
+  background: linear-gradient(var(--gold-1), var(--gold-2));
+}
+.hm-note.has {
+  background: linear-gradient(#ffd3c4, #ff9f86);
+}
+.hm-btn .crane-coin {
+  width: 34px;
+  height: 34px;
+}
+.note-mark {
+  position: relative;
+  width: 32px;
+  height: 38px;
+  border: 3px solid var(--wood-dark);
+  border-radius: 5px 9px 9px 5px;
+  background: linear-gradient(90deg, #d9534a 0 8px, #fff 8px);
+}
+.note-mark::after {
+  content: "";
+  position: absolute;
+  left: 11px;
+  right: 4px;
+  top: 7px;
+  height: 14px;
+  border: solid #8fa3b8;
+  border-width: 3px 0;
+}
+
+.hm-panel {
+  position: absolute;
+  z-index: 3;
+  right: max(14px, env(safe-area-inset-right));
+  top: max(14px, env(safe-area-inset-top));
+  bottom: calc(var(--nav) + 14px);
+  width: min(500px, 46%);
+  height: fit-content;
+  max-height: calc(100% - var(--nav) - 28px);
+  margin: auto 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 11px;
+  padding: 16px 16px 20px;
+  border: 4px solid var(--wood);
+  border-radius: 26px;
+  background: rgb(253 240 208 / 0.96);
+  box-shadow: 0 6px 0 var(--wood-dark);
+}
+.hm-panel .quests-head {
+  margin: 0;
+}
+.hm-panel .quests-head h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 900;
+}
+.hm-check {
+  min-height: 52px;
+  border: 3px solid var(--wood);
+  border-radius: 16px;
+  background: linear-gradient(#ffb0a0, #ff7d6a);
+  box-shadow: 0 4px 0 var(--wood-dark);
+  color: var(--wood-dark);
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+.hm-panel .quest-card {
+  margin: 0;
+  gap: 12px;
+  min-height: 68px;
+  padding: 5px 16px 5px 7px;
+}
+.hm-panel .quest-body {
+  line-height: 1.3;
+}
+/* おわった クエストは 細く たたむ（のこりと 宝箱が 1画面に おさまる） */
+.hm-panel .quest-card.is-done {
+  min-height: 46px;
+  padding-block: 2px;
+}
+.hm-panel .quest-card.is-done .quest-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.hm-panel .quest-card.is-done .quest-unit {
+  font-size: 1.05rem;
+}
+.hm-panel .quest-card.is-done .quest-note {
+  display: none;
+}
+.hm-panel .quest-note,
+.hm-panel .chest-text {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.hm-panel .quest-card.is-done .quest-n::before {
+  content: "✓";
+  display: inline-grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: #3f9b56;
+  color: #fff;
+  font-size: 0.86em;
+  font-weight: 900;
+}
+.quest-pic {
+  flex: none;
+  width: 68px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: linear-gradient(#bfe6fb, #c8ecb0);
+  overflow: hidden;
+}
+.quest-pic .pic img,
+.quest-pic .pic svg {
+  max-width: 66px;
+  max-height: 54px;
+  width: auto;
+}
+.hm-panel .quest-card.is-done .quest-pic {
+  width: 50px;
+  height: 38px;
+  border-radius: 10px;
+}
+.hm-panel .quest-card.is-done .quest-pic .pic img,
+.hm-panel .quest-card.is-done .quest-pic .pic svg {
+  max-width: 48px;
+  max-height: 36px;
+}
+.quest-card.is-boss .quest-pic {
+  background: linear-gradient(#e6ccff, #b99cf0);
+}
+.quest-card.is-done .quest-pic {
+  filter: grayscale(0.7) opacity(0.6);
+}
+.quest-card .quest-unit {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.hm-panel .chest-row {
+  margin: 0;
+}
+.hm-flat {
+  position: absolute;
+  left: 4%;
+  bottom: calc(var(--nav) + 90px);
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.world.is-home.is-flat .view3d {
+  overflow: hidden;
+  padding: 0;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .hm-panel {
+    left: 12px;
+    right: 12px;
+    top: auto;
+    width: auto;
+    max-width: 700px;
+    max-height: 60%;
+    margin: 0 auto;
+  }
+  .hm-side {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    top: max(14px, env(safe-area-inset-top));
+    bottom: auto;
+    flex-direction: column;
+  }
+}
+@media (max-width: 639px) {
+  /* せまい 画面：名ふだは 1段だけ。教科ごとの 棒は 出さない */
+  .hm-bars {
+    display: none;
+  }
+  .hm-me {
+    width: 190px;
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .hm-lv {
+    min-width: 44px;
+    padding: 1px 4px 2px;
+  }
+  .hm-lv b {
+    font-size: 1.15rem;
+  }
+  .hm-name {
+    font-size: 0.98rem;
+  }
+  .hm-me-foot {
+    gap: 5px;
+  }
+  .hm-switch {
+    min-height: 34px;
+    padding: 0 9px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+  }
+  .hm-me .gear {
+    width: 34px;
+    height: 34px;
+    font-size: 1.05rem;
+  }
+  .hm-btn {
+    min-height: 52px;
+    padding: 4px 12px 4px 8px;
+    border-radius: 16px;
+  }
+  .hm-btn-body b {
+    font-size: 0.86rem;
+  }
+  .hm-btn-body small {
+    font-size: 0.74rem;
+  }
+  .hm-btn .crane-coin {
+    width: 26px;
+    height: 26px;
+  }
+  .hm-panel {
+    padding: 10px 10px 14px;
+    gap: 8px;
+  }
+}
+/* 高さの 少ない 横むき（スマホの横・小さな窓） */
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+  .world {
+    --nav: calc(58px + env(safe-area-inset-bottom));
+  }
+  .world .nav {
+    height: var(--nav);
+    padding-block: 3px calc(3px + env(safe-area-inset-bottom));
+  }
+  .world .nav-item {
+    min-height: 0;
+    padding-block: 0;
+    line-height: 1.15;
+  }
+  .hm-me {
+    width: 172px;
+    padding: 6px 9px;
+    gap: 5px;
+  }
+  .hm-name {
+    font-size: 1rem;
+  }
+  .hm-bars,
+  .hm-switch {
+    display: none;
+  }
+  .world-tab,
+  .world-check,
+  .world-here {
+    min-height: 38px;
+    padding: 0 14px;
+    border-width: 2.5px;
+    font-size: 0.88rem;
+  }
+  .world-rail {
+    top: calc(56px + (100% - 56px - var(--nav)) / 2);
+    gap: 5px;
+  }
+  .rail-btn {
+    min-width: 52px;
+    min-height: 34px;
+    padding: 0 8px;
+    border-width: 2.5px;
+    box-shadow: 0 2px 0 var(--wood-dark);
+    font-size: 0.86rem;
+  }
+  .m3-tag {
+    width: 104px;
+    margin-left: -52px;
+  }
+  .m3-name {
+    padding: 1px 7px;
+    border-width: 2px;
+    font-size: 0.7rem;
+  }
+}

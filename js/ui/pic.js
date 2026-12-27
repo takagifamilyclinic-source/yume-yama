@@ -171,38 +171,24 @@ const ENEMY_COLOR = {
   rika: "#7cc6a4",
   shakai: "#e8b45c",
 };
-// 理科・社会の敵の絵がまだ無いあいだは、算数・漢字の絵を借りる
-const BORROW = { rika: "math", shakai: "kanji" };
 export const enemyName = (grade, subject) => `enemy-g${grade}-${subject}`;
 export const bossName = (grade) => `boss-g${grade}`;
-// その学年の絵がまだ無いときは、1・2年の絵を借りる
-const loan = (grade, subject) => enemyName(grade % 2 ? 1 : 2, subject);
-export const enemyPic = (grade, sub, boss, size) => {
-  const subject = BORROW[sub] ?? sub;
-  return enemyPicOf(grade, subject, boss, size, ENEMY_COLOR[sub]);
-};
-// 3Dの舞台で使う絵の名前（先に試す順）
-export const enemyNames = (grade, sub, boss) => {
-  const subject = BORROW[sub] ?? sub;
+// その学年・教科の絵が無いときに 借りる絵（理科は算数、社会は漢字の 1・2年の絵）
+const LOAN = { rika: "math", shakai: "kanji" };
+const loan = (grade, subject) => enemyName(grade % 2 ? 1 : 2, LOAN[subject] ?? subject);
+// 絵の名前（先に試す順）。3Dの舞台でも使う
+export const enemyNames = (grade, subject, boss) => {
   const list = [enemyName(grade, subject), loan(grade, subject)];
   return boss ? [bossName(grade), ...list] : list;
 };
-const enemyPicOf = (grade, subject, boss, size, color) =>
-  boss
-    ? pic(
-        [bossName(grade), enemyName(grade, subject), loan(grade, subject)],
-        size,
-        "#e2574c",
-        "★",
-        "pic-boss",
-      )
-    : pic(
-        [enemyName(grade, subject), loan(grade, subject)],
-        size,
-        color,
-        "",
-        "pic-enemy",
-      );
+export const enemyPic = (grade, subject, boss, size) =>
+  pic(
+    enemyNames(grade, subject, boss),
+    size,
+    boss ? "#e2574c" : ENEMY_COLOR[subject],
+    boss ? "★" : "",
+    boss ? "pic-boss" : "pic-enemy",
+  );
 export const nakamaPic = (n, size) =>
   pic(`nakama-${n}`, size, "#ffd76a", "", "pic-nakama");
 export const chestPic = (open, size) =>

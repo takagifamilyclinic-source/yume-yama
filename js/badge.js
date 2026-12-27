@@ -23,6 +23,15 @@ export function addDays(dateStr, days) {
   return t.toISOString().slice(0, 10);
 }
 
+// from から to まで 何日か（to が 前なら マイナス）
+export function dayGap(from, to) {
+  const n = (s) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Math.round(Date.UTC(y, m - 1, d) / 86400000);
+  };
+  return n(to) - n(from);
+}
+
 const rate = (t) => (t.n > 0 ? t.c / t.n : 0);
 
 // 9割以上を取った日（重複なし・古い順）

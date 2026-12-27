@@ -25,6 +25,7 @@ import { UNITS, unitsOf, unitById, GRADES, SUBJECTS } from "../units.js";
 import { badgeOf } from "../badge.js";
 import { levelOf } from "../level.js";
 import { UNI_CATEGORIES, JOBS, COHORT } from "../../data/goals.js";
+import { weekSection } from "./week-view.js";
 
 const SUBJECT_NAME = { math: "算数", kanji: "漢字", rika: "理科", shakai: "社会" };
 const MAX_WRONG = 3;
@@ -557,6 +558,8 @@ function childPanel(ctx, pid, redraw) {
       class: "lead",
       text: `${p.name}　${p.grade}年生　Lv.${lv}　にがて ${weakCount}単元`,
     }),
+    weekSection(p, today),
+    h("div", { class: "parent-cols" },
     h(
       "section",
       {},
@@ -647,6 +650,7 @@ function childPanel(ctx, pid, redraw) {
         class: "note",
         text: "学年は自動では上がりません。4月を過ぎると、このページの上でおたずねします。",
       }),
+    ),
     ),
   );
 }
@@ -801,7 +805,7 @@ function wholePanel(ctx, redraw) {
       "section",
       {},
       h("h2", { text: "音（この端末だけの設定）" }),
-      h("p", { class: "note", text: "正解・まちがい・敵をたおした・宝箱の効果音です。曲は流れません。" }),
+      h("p", { class: "note", text: "正解・まちがい・敵をたおした・宝箱の効果音と、曲の大きさです。「なし」にすると曲も止まります。曲だけ止めるときは、こどもの画面の ♪ を押します。" }),
       h(
         "div",
         { class: "inline-form" },

@@ -9,7 +9,7 @@ export const STRINGS = {
 
   "nav.home": S("ホーム"),
   "nav.play": S("もんだい", "問題"),
-  "nav.zukan": S("バッジずかん"),
+  "nav.zukan": S("ずかん"),
   "nav.yama": S("ゆめのやま", "ゆめの山"),
   "nav.isho": S("いしょう"),
 
@@ -30,6 +30,7 @@ export const STRINGS = {
   "home.switch": S("ひとを かえる", "人を かえる"),
   "home.crane": S("クレーンゲーム"),
   "home.craneCoins": S("コイン {n}まい"),
+  "home.craneNone": S("クエストで コイン"),
   "home.craneHint": S(
     "クエストでも ちずでも、もんだいを とくと コインが もらえる",
     "クエストでも 地図でも、問題を とくと コインが もらえる",
@@ -71,6 +72,36 @@ export const STRINGS = {
   "memo.hissan": S("ひっさんの かたちに する", "ひっ算の 形に する"),
   "memo.undo": S("ひとつ もどす", "1つ もどす"),
   "memo.clear": S("ぜんぶ けす", "ぜんぶ 消す"),
+  "play.nextBox": S("つぎへ", "次へ"),
+  "play.den": S("した", "分母"),
+  "play.num": S("うえ", "分子"),
+  "play.same": S(
+    "おおきさは おなじ! べつの かきかたで こたえてみよう",
+    "大きさは 同じ! べつの 書き方で 答えてみよう",
+  ),
+  "play.lookAgain": S("おしい! いっしょに たしかめよう"),
+  "play.yourAns": S("きみの こたえ", "きみの 答え"),
+  "play.rightAns": S("ただしい こたえ", "正しい 答え"),
+  "play.hint": S("ヒント"),
+  "play.memo": S("メモ"),
+  "note.title": S("まちがい ノート"),
+  "note.added": S(
+    "まちがえた もんだいを ノートに いれた。あした もう いちど!",
+    "まちがえた 問題を ノートに 入れた。明日 もう 一度!",
+  ),
+  "note.after": S(
+    "できた もんだいは、3にちご、7にちごにも もう いちど でるよ。",
+    "できた 問題は、3日後、7日後にも もう 一度 出るよ。",
+  ),
+  "note.grad": S("ノートから {n}もん そつぎょう!"),
+  "note.more": S("のこり {n}もんも やる", "のこり {n}問も やる"),
+  "note.due": S("きょう {n}もん", "今日 {n}問"),
+  "note.wait": S("つぎは {n}にちご", "次は {n}日後"),
+  "note.none": S("いまは からっぽ", "今は 空っぽ"),
+  "note.what": S(
+    "まちがえた もんだいが、あした・3にちご・7にちごに もう いちど でてくる",
+    "まちがえた 問題が、明日・3日後・7日後に もう 一度 出てくる",
+  ),
   "play.nextq": S("つぎへ", "次へ"),
   "play.finish": S("けっかを みる", "けっかを 見る"),
   "play.quit": S("やめる"),
@@ -126,6 +157,20 @@ export const STRINGS = {
     "もう できている。金バッジにも ちょうせん できるよ",
   ),
 
+  "zukan.badge": S("バッジ"),
+  "zukan.foe": S("てき"),
+  "foe.count": S("{n} / {all} ひき"),
+  "foe.where": S("{g}ねんせいの {s}の みちに いる", "{g}年生の {s}の 道に いる"),
+  "foe.whereBoss": S("{g}ねんせいの かんもんを まもる ぬし", "{g}年生の かん門を 守る ぬし"),
+  "foe.unknown": S("？？？"),
+  "foe.hint": S("やっつけると、ここに のるよ。"),
+  "foe.hintBoss": S(
+    "かんもんか、きんバッジの ちょうせんで あえるよ。",
+    "かん門か、金バッジの ちょうせんで 会えるよ。",
+  ),
+  "foe.times": S("やっつけた かず {n}かい", "やっつけた 数 {n}回"),
+  "foe.go": S("あいに いく", "会いに 行く"),
+  "foe.new": S("ずかんに 「{name}」が のった!"),
   "zukan.go": S("ちょうせん する"),
   "zukan.close": S("とじる"),
 
@@ -176,6 +221,7 @@ export const STRINGS = {
   "yama.top": S("1000にんに ひとり", "1000人に 1人"),
   "yama.foot": S("ふもと"),
 
+  "isho.cloth": S("ふく", "服"),
   "isho.base": S("いつもの ふく", "いつもの 服"),
   "isho.locked": S("レベル{lv}で もらえる"),
   "isho.wear": S("きる", "着る"),
@@ -192,7 +238,7 @@ export const STRINGS = {
     "{m}この たんげんが 「しゅうとく ずみ」に なった!",
     "{m}この たんげんが 「しゅうとく ずみ」に なった!",
   ),
-  "placement.rest": S("のこりは バッジずかんから ちょうせん しよう。"),
+  "placement.rest": S("のこりは ちずから ちょうせん しよう。", "のこりは 地図から ちょうせん しよう。"),
 
   "nav.map": S("ちず", "地図"),
 
@@ -281,6 +327,11 @@ export const STRINGS = {
     "ぬしに ちょうせん（10問）",
   ),
   "map.gateDone": S("{date}に はたを たてた", "{date}に はたを 立てた"),
+  "map.toMe": S("じぶんの ところへ", "自分の ところへ"),
+  "map.grade": S("{g}ねん", "{g}年"),
+  "map.peek": S("こんな もんだい", "こんな 問題"),
+  "map.peekKanji": S("この かんじが でる", "この 漢字が 出る"),
+  "map.last": S("まえは {n}もんちゅう {c}もん（{date}）", "前は {n}問中 {c}問（{date}）"),
   "map.here": S("いま ここ", "今 ここ"),
   "map.top": S("ちょうじょう", "ちょう上"),
   "map.foot": S("ふもと"),
@@ -313,15 +364,25 @@ export const variantOf = (grade) => (grade <= 2 ? "low" : "mid");
 export function t(key, grade, vars = {}) {
   const entry = STRINGS[key];
   if (!entry) throw new Error(`unknown string: ${key}`);
-  return entry[variantOf(grade)].replace(/\{(\w+)\}/g, (_, k) =>
-    k in vars ? escapeHtml(vars[k]) : `{${k}}`,
+  return softStop(
+    entry[variantOf(grade)].replace(/\{(\w+)\}/g, (_, k) =>
+      k in vars ? escapeHtml(vars[k]) : `{${k}}`,
+    ),
   );
 }
+// 「、」「。」の あとでは 折り返して よい（Safari は、空白が ないと 折り返して くれない）
+export const softStop = (html) => html.replace(/([、。])(?=[^\s<、。」』）])/g, "$1\u200b");
 
 // 単元の表示名（低学年はひらがな版）
 export function unitLabel(unit, grade) {
   return grade <= 2 ? unit.kana : unit.name;
 }
+// 折り返してよい所に 見えない 切れ目を 入れる（「くり上がりの|たし算」）。せまい ふだに 書くとき用
+export const softLabel = (text) =>
+  text
+    .replace(/(の|と|が|を|×)(?=たし算|ひき算|かけ算|わり算|わり合|反ひれい|[^ぁ-んー、・） ])/g, "$1\u200b")
+    .replace(/(ある|わる|なる|った|した|とれた)(?=わり算|図)/g, "$1\u200b")
+    .replace(/(?=（)/g, "\u200b");
 
 // "YYYY-MM-DD" → 「12月9日」
 export function dateLabel(dateStr, grade) {

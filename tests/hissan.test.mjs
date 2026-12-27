@@ -40,7 +40,8 @@ test("わり算は 19)133 の 形で、わられる数の 上に 線", () => {
 
 test("3・4年の 大きい 数の 問題は ひっ算の 形に できる", () => {
   for (const id of ["math-g3-add3", "math-g3-sub3", "math-g3-mul21", "math-g4-big", "math-g4-div2", "math-g4-mul22"])
-    for (const q of buildUnitSession(id, 20)) {
+    // 文章題は 式を 自分で 立てる（形は 出さない）。計算だけの問題は 全部 形に できる
+    for (const q of buildUnitSession(id, 20).filter((x) => x.text.endsWith(" = ?"))) {
       const L = layoutHissan(parseHissan(q.text));
       assert.ok(L, `${id}: ${q.text}`);
       // ます目 7だん・はばは 12ますに おさまる
