@@ -10,11 +10,18 @@ const MODELS = new Set([
   "enemy-g3-kanji",
   "enemy-g3-math",
   "enemy-g3-rika",
+  "enemy-g3-shakai",
   "boss-g1",
   "boss-g3",
 ]);
 // 立体化したままだと正面がばらばらなので、+z を向くように回す角度
-const TURN = { "enemy-g1-math": -1.57, "enemy-g1-kanji": 0.8, "boss-g1": 3.14, "boss-g3": 0.2 };
+const TURN = {
+  "enemy-g1-math": -1.57,
+  "enemy-g1-kanji": 0.8,
+  "enemy-g3-shakai": 1.1, // せなかの 町も 見えるように、すこし ななめ
+  "boss-g1": 3.14,
+  "boss-g3": 0.2,
+};
 
 export const THEMES = {
   1: {

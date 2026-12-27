@@ -2060,3 +2060,43 @@ html:not(.can-speak) .pl-speak {
     font-size: 1.12rem;
   }
 }
+/* はばが とても せまい（横320：小さい スマホ・iPadで ならべた とき） */
+@media (max-width: 359px) {
+  .pl-ask {
+    gap: 8px;
+  }
+  .pl-ask .pl-askline {
+    padding: 3px 8px;
+    font-size: 0.8rem;
+  }
+  .pl-ask .pl-speak {
+    width: 40px;
+    height: 40px;
+  }
+}
+/* 低い 横向きの スマホ：漢字の 文を 切らない */
+@media (max-height: 400px) and (min-aspect-ratio: 11/10) {
+  .pl .pl-q .pl-bun {
+    font-size: 1.4rem;
+    line-height: 1.75;
+  }
+  .pl-ask .pl-speak {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (max-width: 639px) and (min-aspect-ratio: 11/10) {
+  .pl-ask {
+    gap: 8px;
+  }
+  .pl-ask .pl-askline {
+    padding: 2px 8px;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    white-space: normal;
+  }
+  .pl .pl-q .pl-bun {
+    font-size: 1.3rem;
+    text-wrap: wrap;
+  }
+}

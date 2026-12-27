@@ -1,6 +1,6 @@
 // キャッシュ優先の Service Worker。JS・データ・CSS を変えたら CACHE の版を上げる。
 // ASSETS は tests/sw-assets.test.mjs が「全ファイルが載っているか」を確かめる。
-const CACHE = "yume-yama-v1.1.0";
+const CACHE = "yume-yama-v1.1.1";
 const ASSETS = [
   "./",
   "./index.html",
@@ -170,6 +170,7 @@ const ASSETS = [
   "./assets/models/enemy-g3-kanji.glb",
   "./assets/models/enemy-g3-math.glb",
   "./assets/models/enemy-g3-rika.glb",
+  "./assets/models/enemy-g3-shakai.glb",
   "./assets/models/hero-p1-1.glb",
   "./assets/models/hero-p2-1.glb",
   "./crane/index.html",
