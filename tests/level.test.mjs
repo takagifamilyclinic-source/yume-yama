@@ -86,6 +86,16 @@ test("足した単元（added）：手つかずでも今までの数え方より
   assert.equal(levelOf(recs((u) => u.available)).level, 60);
 });
 
+test("どの教科も、単元が ふえた だけでは ホームの棒が 下がらない", () => {
+  const old = (u) => u.available && !u.added;
+  for (const [make, top] of [[mastered, 10], [bronze, 4]])
+    for (const grade of [3, 4]) {
+      const r = levelOf(Object.fromEntries(UNITS.filter((u) => old(u) && u.grade === grade).map((u) => [u.id, make]))).bySubject;
+      for (const s of ["math", "kanji", "rika", "shakai"]) assert.equal(r[s], top, `${grade}年 ${s}`);
+    }
+  assert.ok(UNITS.filter((u) => u.id.startsWith("shakai-g4-chizu")).every((u) => u.added));
+});
+
 test("衣装はLv5ごと", () => {
   assert.deepEqual(costumesUnlocked(14), []);
   assert.deepEqual(costumesUnlocked(15), ["c15"]);

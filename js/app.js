@@ -16,10 +16,11 @@ import * as play from "./ui/play.js";
 import * as zukan from "./ui/zukan.js";
 import * as yama from "./ui/yama.js";
 import * as isho from "./ui/isho.js";
+import * as renshu from "./ui/renshu.js";
 import * as parent from "./ui/parent.js";
 import { music } from "./ui/bgm.js";
 
-const ROUTES = { profiles, home, pick, play, zukan, yama, isho, parent };
+const ROUTES = { profiles, home, pick, play, zukan, yama, isho, renshu, parent };
 
 function safeStorage() {
   try {
@@ -91,7 +92,7 @@ function render(route, params) {
   shown = {
     home: target === home,
     title: target === profiles,
-    busy: target === play || target === parent,
+    busy: target === play || target === parent || target === renshu,
     day: ctx.today(),
   };
   // 曲：おうちの人のページでは 鳴らさない。問題を とく画面は、画面の ほうで えらぶ

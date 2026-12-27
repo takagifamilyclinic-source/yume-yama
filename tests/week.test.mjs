@@ -51,6 +51,28 @@ test("文：記録なし・この週だけ 無い・低い教科を 言う・少
   assert.doesNotMatch(w({ math: [20, 15], kanji: [20, 14] }), /いちばん低く/);
 });
 
+test("漢字を 書く練習だけの 日も「勉強した日」。時間に 入り、保存しても のこる", () => {
+  const box = new Map();
+  const storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+  let s = defaultState();
+  for (let i = 3; i >= 0; i--) s = recordStudy(s, "p1", [], addDays(T, -i), { write: 600, chars: 7 });
+  save(storage, s);
+  const only = weekSummary(load(storage).profiles[0], T);
+  assert.deepEqual([only.now.days, only.now.sec, only.now.write, only.now.chars, only.now.n], [4, 2400, 2400, 28, 0]);
+  assert.equal(weekWords(only), "この7日間で4日、勉強しました。漢字を書く練習は40分（のべ28字）です。問題を解いた記録はありません。");
+  // 問題と 練習が 同じ日に ある
+  s = recordStudy(s, "p1", [{ unitId: "math-g3-div", k: "x", ok: true }], T, { sec: 5 });
+  const both = weekSummary(s.profiles[0], T);
+  assert.deepEqual([both.now.days, both.now.sec, both.now.write, both.now.n], [4, 2405, 2400, 1]);
+  assert.match(weekWords(both), /^この7日間で4日、1問を解きました。正解率は100%です。漢字を書く練習は40分（のべ28字）です。/);
+  // おかしな 記録は すてる
+  const raw = JSON.parse(box.values().next().value);
+  raw.profiles[0].log[0].w = ["9", 1];
+  raw.profiles[0].log[1].w = [60, -1];
+  storage.setItem([...box.keys()][0], JSON.stringify(raw));
+  assert.deepEqual(load(storage).profiles[0].log.map((r) => r.w?.[0]), [undefined, undefined, 600, 600]);
+});
+
 test("理科・社会の行は、3年から（記録が あれば 1・2年でも）", () => {
   assert.deepEqual(weekSummary(child([], { grade: 1 }), T).subjects, ["math", "kanji"]);
   assert.deepEqual(weekSummary(child([], { grade: 3 }), T).subjects, ["math", "kanji", "rika", "shakai"]);

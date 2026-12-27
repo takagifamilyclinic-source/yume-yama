@@ -63,6 +63,7 @@ function quizUnits() {
         name: u.name,
         kana: u.kana,
         available: true,
+        ...(u.added ? { added: true } : {}), // 後から 足した 単元（レベルの 数え方＝js/level.js）
         // 5つ目は 図：{fig} 見て 答える図／{pics:[正しい絵, ちがう絵3つ]} 絵を えらぶ／{show} 答えの あとに 見せる図
         items: u.items.map(([text, answer, wrong, explanation, pic]) => ({
           text,

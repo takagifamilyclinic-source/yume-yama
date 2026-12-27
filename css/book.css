@@ -131,6 +131,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 10px;
   padding: 14px 16px 18px;
@@ -454,6 +455,20 @@
   }
 }
 @media (max-width: 639px) {
+  .bk-head {
+    gap: 8px;
+  }
+  .bk-head .tabs {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .bk-head .tab {
+    padding: 6px 13px;
+    white-space: nowrap;
+  }
+  .bk-count {
+    font-size: 0.95rem;
+  }
   .bk-plate {
     padding: 8px 12px 10px;
     gap: 2px;

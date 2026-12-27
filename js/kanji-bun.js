@@ -2,6 +2,7 @@
 //   read  … 文の 中の ことばを 読む（まちがい＝音と訓の 取りちがえ・のばす音・似た送りがなの ことば）
 //   write … 文の 中の ひらがなを 漢字に する（まちがい＝形の 似た字・読みの 同じ字）
 //   okuri … おくりがなの 正しいものを えらぶ（2年から）
+//   yubi  … 文の 中の ひらがなを、書き順どおりに 自分で 書く（画面は js/ui/kaku.js。えらぶ 形にも なれる）
 // 例文は data/kanji/bun-g*.js、形の 似た字は nite.js、読みの 表は yomi-more.js。
 import { KANJI_BY_GRADE } from "./units.js";
 import { BUN } from "../data/kanji/bun.js";
@@ -273,6 +274,7 @@ const has = (g, kana, kanji, from) => (g >= from ? kanji : kana);
 const YOMU = (g) => has(g, "よむ", "読む", 2);
 const KAKU = (g) => has(g, "かく", "書く", 2);
 const JI = (g) => has(g, "かん字", "漢字", 3);
+const KATA = (g) => has(g, "つかいかた", "つかい方", 2);
 const yomiList = (c) => (INFO.get(c)?.yomi ?? []).join("・");
 
 // 「歩かない・歩きます・歩く」。1字の おくりがなで、読みが 2字より 長い ことばは ぜんぶ 五段
@@ -302,7 +304,7 @@ function makeSteps(info, b, form, g) {
     steps.push({ text: `「${b.y}」は 「${b.w}」と ${KAKU(g)}。`, parts: [[o.k, o.stem], [o.tail, ""]] });
     steps.push({ text: okuriRule(o, g) });
   }
-  if (other.length) steps.push({ text: `「${info.kanji}」の ほかの つかい方。`, bun: other });
+  if (other.length) steps.push({ text: `「${info.kanji}」の ほかの ${KATA(g)}。`, bun: other });
   return steps.map((s) => ({ ...s, kanji: true }));
 }
 
@@ -361,11 +363,11 @@ function makeWhy(info, b, form, choices, answer, g) {
       // えらんだ ものが ほんとうに ある ことばなら、その 読みや つかい方を 見せる
       const real = realWords(info.grade).get(c);
       if (real && real.y === b.y)
-        why[c] = { text: `「${c}」も 「${b.y}」と ${YOMU(g)}。でも つかい方が ちがう。`, bun: [real], pair };
+        why[c] = { text: `「${c}」も 「${b.y}」と ${YOMU(g)}。でも ${KATA(g)}が ちがう。`, bun: [real], pair };
       else if (real && c.length > 1) why[c] = { text: `「${c}」は 「${real.y}」と ${YOMU(g)}。`, pair };
       else
         why[c] = {
-          text: same ? `「${d}」も 「${mine}」と ${YOMU(g)}。でも いみが ちがう。` : `えらんだ ${JI(g)}は 「${d}」。形を くらべて みよう。`,
+          text: same ? `「${d}」も 「${mine}」と ${YOMU(g)}。でも いみが ちがう。` : `えらんだ ${JI(g)}は 「${d}」。${has(g, "かたち", "形", 2)}を くらべて みよう。`,
           pair,
         };
     } else if (form === "read") {
@@ -381,13 +383,22 @@ const ASK = {
   read: { 1: "せんの ところは なんと よむ?", 2: "線の ところは 何と 読む?", 4: "線の ところは 何と 読む?" },
   write: { 1: "わくの ことばを かん字に すると?", 2: "わくの ことばを かん字に すると?", 4: "わくの ことばを 漢字に すると?" },
   okuri: { 1: "おくりがなが 正しいのは どれ?", 2: "おくりがなが 正しいのは どれ?", 4: "送りがなが 正しいのは どれ?" },
+  yubi: { 1: "わくの ことばを かん字で かこう", 2: "わくの ことばを かん字で 書こう", 4: "わくの ことばを 漢字で 書こう" },
 };
 const askText = (form, g) => ASK[form][g >= 4 ? 4 : g >= 2 ? 2 : 1];
 
-// kind: "read" | "write"。write は、おくりがなの ことばなら okuri の 形に なることが ある（okuri: false で 止める）
+// kind: "read" | "write" | "yubi"。write は、おくりがなの ことばなら okuri の 形に なることが ある（okuri: false で 止める）
+//   yubi は、えらぶ問題（write）に 書く しるしを つけたもの。text＝書く ときの 文、pickText＝えらぶ ときの 文
 export function makeKanjiQuestion(kanji, kind, rng = Math.random, { okuri = true } = {}) {
   const info = INFO.get(kanji);
   if (!info) throw new Error(`unknown kanji: ${kanji}`);
+  if (kind === "yubi") {
+    const q = makeKanjiQuestion(kanji, "write", rng, { okuri: false });
+    const g = info.grade;
+    const kaku = `「${kanji}」は ${info.strokes}${has(g, "かく", "画", 2)}`;
+    const how = { text: info.strokes > 1 ? `${kaku}。この じゅんに ${KAKU(g)}。` : `${kaku}で ${KAKU(g)}。`, kaki: kanji, kanji: true };
+    return { ...q, yubi: true, text: askText("yubi", g), pickText: q.text, steps: [how, ...q.steps.slice(1)] };
+  }
   if (kind !== "read" && kind !== "write") throw new Error(`unknown kind: ${kind}`);
   const list = bunOf(kanji);
   if (!list.length) throw new Error(`例文が 無い: ${kanji}`);
@@ -415,11 +426,19 @@ export function makeKanjiQuestion(kanji, kind, rng = Math.random, { okuri = true
   };
 }
 
-// 単元の 1回分。字を ぜんぶ 1回ずつ 使い、読みと 書きを 半分ずつ
-export function kanjiPlan(kanjis, count, rng = Math.random) {
+// 1回分の きき方。10問なら 読む4・えらぶ3・自分で 書く3、5問なら 読む2・のこりを 分ける。
+// yubi: false … はじめのチェック（短い時間で たしかめるので、書く問題は 出さない）
+export function kanjiKinds(count, rng = Math.random, { yubi = true } = {}) {
+  const read = yubi ? Math.round(count * 0.4) : Math.floor(count / 2 + rng());
+  const rest = count - read;
+  const hand = yubi ? Math.floor(rest / 2 + rng()) : 0;
+  return shuffle(rng, Array.from({ length: count }, (_, i) => (i < read ? "read" : i < read + hand ? "yubi" : "write")));
+}
+
+// 単元の 1回分。字を ぜんぶ 1回ずつ 使う
+export function kanjiPlan(kanjis, count, rng = Math.random, options) {
   const order = [];
   while (order.length < count) order.push(...shuffle(rng, kanjis));
-  const half = Math.ceil(count / 2);
-  const kinds = shuffle(rng, Array.from({ length: count }, (_, i) => (i < half ? "read" : "write")));
+  const kinds = kanjiKinds(count, rng, options);
   return order.slice(0, count).map((kanji, i) => ({ kanji, kind: kinds[i] }));
 }

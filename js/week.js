@@ -2,7 +2,7 @@
 // 材料は js/state.js の log（日ごとの記録）と notes（まちがいノート）。
 import { addDays } from "./badge.js";
 import { dueNotes } from "./notebook.js";
-import { unitById, SIDE_FROM_GRADE } from "./units.js";
+import { unitById, SIDE_FROM_GRADE, KANJI_BY_GRADE, GRADES } from "./units.js";
 import { buildNoteSession } from "./session.js";
 
 export const WEEK = 7;
@@ -18,12 +18,16 @@ export function timeText(sec) {
   return `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ""}`;
 }
 
+// sec … 勉強した 時間（問題を といた 時間＋漢字を 書く練習）。write … そのうち 書く練習、chars … 練習で 書けた のべの 字数
 function sum(rows) {
-  const out = { days: 0, sec: 0, n: 0, ok: 0, s: {} };
+  const out = { days: 0, sec: 0, write: 0, chars: 0, n: 0, ok: 0, s: {} };
   for (const r of rows) {
-    if (!Object.keys(r.s).length) continue;
+    const [write, chars] = r.w ?? [0, 0];
+    if (!Object.keys(r.s).length && !write) continue;
     out.days += 1;
-    out.sec += r.sec;
+    out.sec += r.sec + write;
+    out.write += write;
+    out.chars += chars;
     for (const [k, [n, ok]] of Object.entries(r.s)) {
       const x = (out.s[k] ??= [0, 0]);
       x[0] += n;
@@ -67,7 +71,8 @@ export function weekSummary(profile, today) {
 const ENOUGH = 10;
 export function weekWords(w) {
   if (w.since === null) return "まだ記録がありません。問題を解くと、ここに1週間のまとめが出ます。";
-  if (!w.now.n) return "この7日間は、問題を解いた記録がありません。";
+  const write = w.now.write ? `漢字を書く練習は${timeText(w.now.write)}${w.now.chars ? `（のべ${w.now.chars}字）` : ""}です。` : "";
+  if (!w.now.n) return write ? `この7日間で${w.now.days}日、勉強しました。${write}問題を解いた記録はありません。` : "この7日間は、問題を解いた記録がありません。";
   const out = [`この7日間で${w.now.days}日、${w.now.n}問を解きました。正解率は${pct(w.now.ok, w.now.n)}%です。`];
   const rows = Object.entries(w.now.s)
     .filter(([, [n]]) => n >= ENOUGH)
@@ -78,12 +83,12 @@ export function weekWords(w) {
     if (low >= 85) out.push("どの教科も85%以上です。");
     else if (rows.at(-1)[1] - low >= 10) out.push(`${name}が${low}%で、いちばん低くなっています。`);
   }
-  return out.join("");
+  return out.join("") + write;
 }
 
 // いま つまずいている所：まちがいノートに 残っている問題を、単元ごとに まとめる
 //   what … 漢字は「待（読み）」、算数は 問題の例、理科・社会は 問題の文
-const KIND = { read: "読み", write: "書き" };
+const KIND = { read: "読み", write: "書き", yubi: "手で書く" };
 export function stuckUnits(profile, today, max = 5) {
   const by = new Map();
   for (const n of profile.notes ?? []) {
@@ -114,6 +119,14 @@ export function stuckUnits(profile, today, max = 5) {
     due: dueNotes(profile.notes, today).length,
     graduated: profile.graduated ?? 0,
   };
+}
+
+// 手で 書けた 漢字（かん字ずかんの 花まる）を 学年ごとに 数える
+export function writtenKanji(profile) {
+  return GRADES.map((grade) => {
+    const list = KANJI_BY_GRADE[grade];
+    return { grade, n: list.filter((k) => profile.kaki?.[k.kanji]).length, all: list.length };
+  }).filter((r) => r.n > 0);
 }
 
 // 目もり：0 から、きりの よい数で 4本 まで

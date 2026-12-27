@@ -1,0 +1,932 @@
+/* 自分で 字を 書く ます（js/ui/kaku.js）。問題の 答える所・せつめいの 書き順・れんしゅうで 使う */
+.kk-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.kk-grid rect {
+  fill: #fff;
+  stroke: #e2a878;
+  stroke-width: 10;
+}
+.kk-grid path {
+  fill: none;
+  stroke: #efcfb2;
+  stroke-width: 5;
+  stroke-dasharray: 26 20;
+}
+.kk-svg :is(.kk-trace, .kk-ink, .kk-next) path {
+  fill: none;
+  stroke-width: 62;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kk-trace path {
+  stroke: #e6e9ee;
+}
+.kk-ink path {
+  stroke: #26323f;
+}
+.kk-ink .is-live {
+  stroke: #54677a;
+}
+.kk-ink .is-helped {
+  stroke: #e8750a;
+}
+/* べつの字に なって いる とき、ちがう 画 */
+.kk-ink .is-off {
+  stroke: #d9604c;
+}
+/* 手のひららしい 線 */
+.kk-ink .is-rest {
+  opacity: 0;
+}
+.kk-ink .is-bad {
+  stroke: #d9604c;
+  animation: kk-bad 0.42s forwards;
+}
+@keyframes kk-bad {
+  25% {
+    transform: translateX(16px);
+  }
+  50% {
+    transform: translateX(-14px);
+  }
+  75% {
+    transform: translateX(8px);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* 次の 1画の お手本 */
+.kk-next .kk-ghost {
+  stroke: #ffdca8;
+}
+.kk-next .kk-run {
+  stroke: #ff9a1f;
+  stroke-width: 26;
+  stroke-dasharray: var(--len) calc(var(--len) + 200);
+  animation: kk-run 1.5s infinite;
+}
+@keyframes kk-run {
+  0% {
+    stroke-dashoffset: var(--len);
+  }
+  62%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+.kk-start {
+  fill: #e8590c;
+  stroke: #fff;
+  stroke-width: 10;
+}
+.kk-svg.is-done .kk-ink {
+  transform-origin: 50% 50%;
+  animation: kk-done 0.36s;
+}
+@keyframes kk-done {
+  40% {
+    transform: scale(1.07);
+  }
+}
+/* ---- 問題の 答える所 ---- */
+.kaku {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "word word" "board board" "note hint";
+  gap: 10px 12px;
+  align-items: center;
+  padding: 12px 16px 14px;
+  border: 3px solid var(--wood);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 5px 0 var(--wood-dark);
+}
+.kk-board {
+  grid-area: board;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  touch-action: none;
+  cursor: crosshair;
+}
+.kk-board .kk-svg {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.kk-word {
+  grid-area: word;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  margin: 0;
+  font-size: 2.4rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.kk-word.is-many {
+  font-size: 1.9rem;
+}
+.kk-ch {
+  display: inline-grid;
+  justify-items: center;
+}
+.kk-ch small {
+  min-height: 1.25em;
+  color: #b8430c;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.kk-word .masu {
+  margin-left: -2px;
+  border-radius: 0;
+}
+.kk-word .kk-ch:first-child .masu:first-child {
+  margin-left: 0;
+}
+.kk-word .masu.is-blank {
+  border-color: #ff9a3c;
+  background: #fff1d8;
+  box-shadow: inset 0 0 0 2px #ff9a3c;
+}
+.kk-word .masu.is-new {
+  color: #b8430c;
+  background: #fff6e6;
+  animation: kk-done 0.36s;
+}
+.kk-note {
+  grid-area: note;
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--wood-dark);
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.kk-note.is-bad {
+  color: #b3311c;
+}
+.kk-how {
+  display: inline-block;
+}
+.kk-note.is-good {
+  color: #1c7a3c;
+}
+.kk-hint {
+  grid-area: hint;
+  min-height: 50px;
+  padding: 0 24px;
+  border: 2.5px solid var(--wood);
+  border-radius: 999px;
+  background: #fff3cf;
+  color: var(--wood-dark);
+  box-shadow: 0 3px 0 var(--wood-dark);
+  font-size: 1.15rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.kk-hint:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--wood-dark);
+}
+.kk-hint:disabled {
+  opacity: 0.45;
+}
+.kaku.is-ok {
+  border-color: #2f9a4c;
+}
+/* 何回 書いても 通らない ときまで、見た目だけ かくす（読み上げの 機能では おせる） */
+.pl-way.is-late:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.pl-way {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 2.5px solid #2f7fb4;
+  border-radius: 999px;
+  background: #fff;
+  color: #1d5f8f;
+  font-size: 0.98rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* ---- 書き順の 絵：左に 書いて 見せる 絵、右に 1画ずつ ふえる コマ ---- */
+.kk-fig {
+  --play: min(25dvh, 200px);
+  --frame: 50px;
+  display: grid;
+  grid-template-columns: var(--play) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  width: 100%;
+  margin: 0;
+}
+.kk-play {
+  position: relative;
+  width: var(--play);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.kk-again {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgb(255 246 223 / 0.94);
+  color: #9a5a12;
+}
+.kk-frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--frame), 1fr));
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kk-frame {
+  position: relative;
+  border: 2px solid #ead2b4;
+  border-radius: 8px;
+  background: #fff;
+}
+.kk-frame svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.kk-frame small {
+  position: absolute;
+  left: 3px;
+  top: 0;
+  color: #8a6a3c;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.kk-frame .kk-ink path {
+  fill: none;
+  stroke-width: 74;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kk-frame .is-old {
+  stroke: #aab4bf;
+}
+.kk-frame .is-new {
+  stroke: #d9480f;
+}
+.kk-frame.is-helped {
+  border-color: #ff9a3c;
+  background: #fff3e2;
+}
+.kk-frame.is-now {
+  border-color: #2f7fb4;
+  box-shadow: 0 0 0 2px #9fd0ee;
+}
+.step-fig.is-kaki {
+  display: block;
+  width: 100%;
+  padding: 6px 0 2px;
+}
+
+/* たてに もった iPad：左に ます、右に ことば・ひとこと */
+@media (min-width: 640px) and (max-aspect-ratio: 11/10) {
+  .kaku {
+    height: min(45dvh, 560px);
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 0.42fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "board word" "board note" "board hint";
+    gap: 14px 20px;
+    padding: 16px 20px;
+  }
+  .kk-note {
+    align-self: center;
+    font-size: 1.3rem;
+    text-align: center;
+  }
+  .kk-word {
+    font-size: 2.5rem;
+  }
+  .kk-word.is-many {
+    font-size: 1.8rem;
+  }
+}
+/* スマホ（たて） */
+@media (max-width: 639px) {
+  .kk-fig {
+    --play: 118px;
+    --frame: 38px;
+    gap: 8px;
+  }
+  /* ますは、のこりの 高さを ぜんぶ 使う（画面が 低い スマホでも 切れない） */
+  .pl.is-yubi {
+    grid-template-rows: 40px minmax(48px, 1fr) auto minmax(200px, 2fr);
+  }
+  .pl.is-yubi .pl-right {
+    min-height: 0;
+  }
+  .kaku {
+    height: 100%;
+    max-height: 480px;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "word hint" "note note" "board board";
+    gap: 5px 10px;
+    padding: 8px 12px 12px;
+  }
+  .kk-word {
+    justify-content: flex-start;
+    font-size: 1.7rem;
+  }
+  .kk-word.is-many {
+    font-size: 1.35rem;
+  }
+  .kk-note {
+    min-height: 1.4em;
+    font-size: 1rem;
+    line-height: 1.4;
+    text-align: center;
+  }
+  .kk-hint {
+    min-height: 44px;
+    padding: 0 16px;
+  }
+}
+/* スマホ（よこ） */
+@media (max-height: 560px) and (min-aspect-ratio: 11/10) {
+  .kk-fig {
+    --play: 112px;
+    --frame: 40px;
+    gap: 8px;
+  }
+  .kaku {
+    grid-template-columns: minmax(0, 1fr) minmax(96px, 0.36fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "board word" "board note" "board hint";
+    gap: 6px 10px;
+    padding: 8px 10px;
+  }
+  .kk-word {
+    flex-wrap: wrap;
+    font-size: 1.35rem;
+  }
+  .kk-word.is-many {
+    font-size: 1.05rem;
+  }
+  .kk-ch small {
+    font-size: 0.72rem;
+  }
+  .kk-note {
+    align-self: center;
+    font-size: 0.92rem;
+    text-align: center;
+  }
+  .kk-hint {
+    min-height: 40px;
+    padding: 0 10px;
+    font-size: 0.95rem;
+  }
+  .pl-way {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 0.82rem;
+  }
+}
+
+/* ---- 花まる ---- */
+.kk-hana {
+  pointer-events: none;
+}
+.kk-hana path {
+  fill: none;
+  stroke: #ee4b2f;
+  stroke-width: 34;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kk-stamp circle {
+  fill: rgb(255 255 255 / 0.86);
+}
+.kk-stamp path {
+  fill: none;
+  stroke: #ee4b2f;
+  stroke-width: 44;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100 100;
+  animation: kk-hana 0.9s ease-in-out both;
+}
+@keyframes kk-hana {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+
+/* ---- 漢字の ふだ（ずかん・地図の 紙・れんしゅう） ---- */
+.kj-tiles {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+}
+.kj-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 500px), 1fr));
+  gap: 12px 26px;
+}
+.kj-tile {
+  position: relative;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2.5px solid #ddc494;
+  border-radius: 14px;
+  background: #fff;
+  color: #6d5a3b;
+  font-size: 1.9rem;
+  line-height: 1;
+}
+.kj-tile b {
+  position: relative;
+  z-index: 1;
+  font-weight: 800;
+}
+.kj-tile .kk-hana {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  opacity: 0.34;
+}
+.kj-tile .kk-hana path {
+  stroke-width: 46;
+}
+.kj-tile.is-wrote {
+  border-color: #f0a03a;
+  background: linear-gradient(#fff7dd, #ffe6a8);
+  color: #3a2712;
+}
+.kj-tile.is-current {
+  outline: 4px solid #2f7fb4;
+  outline-offset: 1px;
+}
+.kj-tile:active {
+  transform: translateY(2px);
+}
+.peek-kanji {
+  display: grid;
+  gap: 8px;
+}
+.peek-kanji .kj-tiles {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.peek-kanji p {
+  margin: 0;
+  color: #6a5638;
+  font-size: 0.9rem;
+  font-weight: 700;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.kj-how {
+  margin: 0 0 0 auto;
+  color: var(--wood-dark);
+  font-size: 1rem;
+  font-weight: 700;
+  word-break: keep-all;
+}
+.kj-bar {
+  height: 14px;
+  border: 2.5px solid var(--wood);
+  border-radius: 999px;
+  background: #fff;
+  overflow: hidden;
+}
+.kj-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#ffc94a, #f59f1c);
+}
+.kj-row {
+  display: grid;
+  gap: 5px;
+}
+.kj-row h3 {
+  margin: 0;
+  color: var(--wood-dark);
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+/* ---- 書く れんしゅう ---- */
+.rs {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  grid-template-rows: 48px minmax(0, 1fr) auto;
+  grid-template-areas: "bar bar" "info paper" "list list";
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  overflow: hidden;
+  background: linear-gradient(rgb(255 250 232 / 0.2), rgb(255 250 232 / 0.2)), url("../assets/bg-home.webp") 50% 60% / cover;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rs-bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.rs-info,
+.rs-paper {
+  min-width: 0;
+  min-height: 0;
+  border: 3px solid var(--wood);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 5px 0 var(--wood-dark);
+}
+.rs-info {
+  grid-area: info;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 18px 20px;
+}
+.rs-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.rs-big {
+  display: grid;
+  place-items: center;
+  width: 1.24em;
+  height: 1.24em;
+  flex: none;
+  border: 3px solid #e2a878;
+  border-radius: 16px;
+  background: #fff;
+  font-size: 4.6rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.rs-yomi {
+  margin: 0;
+  color: #b8430c;
+  font-size: 1.7rem;
+  font-weight: 900;
+}
+.rs-mean {
+  margin: 2px 0 0;
+  color: var(--ink-soft);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.rs-info .kk-fig {
+  --play: min(27dvh, 210px);
+  --frame: 48px;
+}
+.rs-bun {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.9;
+}
+.rs-bun li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rs-bun p {
+  margin: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rs-bun .pl-speak {
+  width: 42px;
+  height: 42px;
+}
+.rs-paper {
+  grid-area: paper;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "steps steps" "board board" "note btns";
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 18px 16px;
+}
+.rs-steps {
+  grid-area: steps;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.rs-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 20px 0 8px;
+  border: 2.5px solid #d9c08c;
+  border-radius: 999px;
+  background: #fff;
+  color: #7a6136;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.rs-step i {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #e8d5a8;
+  color: #5c4413;
+  font-style: normal;
+}
+.rs-step.is-current {
+  border-color: var(--wood);
+  background: #ffe9b0;
+  color: var(--wood-dark);
+}
+.rs-step.is-current i {
+  background: #f59f1c;
+  color: #fff;
+}
+.rs-btns {
+  grid-area: btns;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+}
+.rs-btns .big-btn {
+  min-height: 54px;
+  margin: 0;
+  padding: 4px 26px;
+  font-size: 1.2rem;
+}
+.rs-list {
+  grid-area: list;
+  display: flex;
+  justify-content: safe center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 5px;
+}
+.rs-list .kj-tile {
+  flex: none;
+  width: 66px;
+}
+@media (min-width: 640px) and (max-aspect-ratio: 11/10) {
+  .rs {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 48px auto minmax(0, 1fr) auto;
+    grid-template-areas: "bar" "info" "paper" "list";
+  }
+  .rs-info {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 20px;
+    padding: 14px 18px;
+  }
+  .rs-info .rs-head {
+    align-content: start;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 190px;
+  }
+  .rs-info .rs-bun {
+    grid-column: 1 / -1;
+  }
+  .rs-info.is-hidden .rs-bun {
+    grid-column: auto;
+  }
+  .rs-info .kk-fig {
+    --play: 180px;
+  }
+}
+@media (max-width: 639px) {
+  .rs {
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 42px auto minmax(0, 1fr) auto;
+    grid-template-areas: "bar" "info" "paper" "list";
+  }
+  .rs-info {
+    gap: 8px;
+    padding: 8px 12px;
+    max-height: 34dvh;
+  }
+  .rs-head {
+    gap: 12px;
+  }
+  .rs-big {
+    border-radius: 10px;
+    font-size: 2.3rem;
+  }
+  .rs-yomi {
+    font-size: 1.15rem;
+  }
+  .rs-mean {
+    font-size: 0.95rem;
+  }
+  .rs-info .kk-fig {
+    --play: 104px;
+    --frame: 34px;
+  }
+  .rs-bun {
+    font-size: 1.1rem;
+  }
+  .rs-bun .pl-speak {
+    width: 36px;
+    height: 36px;
+  }
+  .rs-paper {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "steps" "note" "board" "btns";
+    gap: 4px;
+    padding: 8px 12px;
+  }
+  .rs-step {
+    min-height: 40px;
+    padding: 0 14px 0 6px;
+    font-size: 0.98rem;
+  }
+  .rs-step i {
+    width: 26px;
+    height: 26px;
+  }
+  .rs-btns {
+    justify-content: center;
+    min-height: 50px;
+  }
+  .rs-btns .big-btn {
+    min-height: 46px;
+    padding: 2px 20px;
+    font-size: 1.05rem;
+  }
+  .rs-list .kj-tile {
+    width: 48px;
+    border-radius: 11px;
+    font-size: 1.5rem;
+  }
+  .rs-list {
+    justify-content: flex-start;
+  }
+  .kj-tiles {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .kj-how {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  .bk-subjects .tab.is-grade {
+    flex: 1 0 28%;
+    padding: 4px 6px;
+  }
+}
+/* 低い スマホ（たて）：ますが 主役。れんしゅうは 読みと 意味だけ のこす */
+@media (max-width: 639px) and (max-height: 680px) {
+  .pl.is-yubi {
+    grid-template-rows: 40px minmax(40px, 0.3fr) auto minmax(180px, 2fr);
+  }
+  .kaku {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "word note hint" "board board board";
+  }
+  .kaku .kk-note {
+    font-size: 0.92rem;
+  }
+  .rs-info .kk-fig,
+  .rs-info .rs-bun {
+    display: none;
+  }
+  .rs-info .rs-big {
+    font-size: 1.8rem;
+  }
+  .rs-list .kj-tile {
+    width: 42px;
+    font-size: 1.3rem;
+  }
+}
+@media (max-width: 639px) and (max-height: 500px) {
+  .rs-list {
+    display: none;
+  }
+}
+@media (max-height: 560px) and (min-aspect-ratio: 11/10) {
+  .rs {
+    gap: 6px 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 38px minmax(0, 1fr) auto;
+    grid-template-areas: "bar bar" "info paper" "list paper";
+  }
+  .rs-info {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .rs-big {
+    border-radius: 10px;
+    font-size: 2.2rem;
+  }
+  .rs-yomi {
+    font-size: 1.1rem;
+  }
+  .rs-mean {
+    font-size: 0.92rem;
+  }
+  .rs-info .kk-fig {
+    --play: 104px;
+    --frame: 34px;
+  }
+  .rs-bun {
+    font-size: 1.05rem;
+  }
+  .rs-bun .pl-speak {
+    width: 34px;
+    height: 34px;
+  }
+  .rs-paper {
+    grid-template-columns: minmax(0, 1fr) 118px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "board steps" "board note" "board btns";
+    gap: 6px 10px;
+    padding: 8px 10px;
+  }
+  .rs-steps {
+    flex-direction: column;
+    gap: 5px;
+  }
+  .rs-step {
+    min-height: 34px;
+    padding: 2px 8px 2px 4px;
+    gap: 5px;
+    font-size: 0.8rem;
+    line-height: 1.25;
+    word-break: keep-all;
+  }
+  .rs-step i {
+    width: 22px;
+    height: 22px;
+  }
+  .rs-btns {
+    flex-direction: column;
+    gap: 5px;
+    min-height: 0;
+  }
+  .rs-btns .big-btn {
+    width: 100%;
+    min-height: 40px;
+    padding: 0 6px;
+    font-size: 0.95rem;
+  }
+  .rs-list {
+    justify-content: flex-start;
+    gap: 5px;
+    padding: 3px;
+  }
+  .rs-list .kj-tile {
+    width: 40px;
+    border-radius: 9px;
+    font-size: 1.25rem;
+  }
+}

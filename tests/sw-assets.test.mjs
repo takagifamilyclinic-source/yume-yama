@@ -52,3 +52,18 @@ test("manifest は相対パスで、アイコンが実在する", () => {
     assert.ok(statSync(join(root, icon.src)).isFile());
   }
 });
+
+// 1つでも 読めない 書き方が あると、古い iPad では アプリ全体が 真っ白に なる（iPadOS 15.4 から 動く ように する）
+test("古い iPad で 読めない 書き方を、配る ファイルに 入れない", () => {
+  const bad = [
+    [/\(\?<[=!]/, "正規表現の 後ろ読み（iPadOS 16.4 から）"],
+    [/\bstatic\s*\{/, "class の static ブロック（16.4 から）"],
+    [/\bimport\s[^;]*\bwith\s*\{/, "import … with（17.2 から）"],
+    [/\.(toSorted|toReversed|toSpliced|findLast|findLastIndex)\(|Object\.groupBy|Map\.groupBy|Promise\.withResolvers|structuredClone\(/, "新しい 命令"],
+  ];
+  for (const rel of [...walk("js"), ...walk("data"), "sw.js", "index.html"].filter((x) => /\.(js|html)$/.test(x) && !x.startsWith("js/vendor/"))) {
+    const code = readFileSync(join(root, rel), "utf8");
+    for (const [re, why] of bad) assert.doesNotMatch(code, re, `${rel}：${why}`);
+  }
+  for (const rel of walk("js/vendor")) for (const [re, why] of bad.slice(0, 2)) assert.doesNotMatch(readFileSync(join(root, rel), "utf8"), re, `${rel}：${why}`);
+});

@@ -33,8 +33,9 @@ import { memoPad } from "./memo.js";
 import { figHTML } from "./fig.js";
 import { rich } from "./rich.js";
 import { bunHTML, stepView, speakText } from "./bun-view.js";
-import { speak, hush } from "./yomiage.js";
+import { speakButton, hush } from "./yomiage.js";
 import { numberPad, choicePad } from "./pads.js";
+import { kakuPad, orderFig, preload } from "./kaku.js";
 import { companionView, pickMore, MORE_REWARDS } from "../daily.js";
 import { buildPlacement, applyPlacement } from "../placement.js";
 import {
@@ -46,6 +47,7 @@ import {
   recordFreeStudy,
   freeStudyResult,
   beatFoe,
+  writeKanji,
   WIN_RATE,
   GATE_RATE,
 } from "../state.js";
@@ -55,11 +57,21 @@ import { levelOf } from "../level.js";
 import { unitById } from "../units.js";
 import { enemyOf } from "../enemies.js";
 
-const SPEAKER =
-  '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 9.2h3.6L12.6 5v14l-5-4.2H4z" fill="currentColor"/><path d="M15.6 8.6a4.8 4.8 0 0 1 0 6.8M18.2 6a8.4 8.4 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const RANK = ["none", "tried", "weak", "bronze", "silver", "mastered", "gold"];
 const MEDALS = new Set(["bronze", "silver", "gold", "mastered"]);
 const MAX_THINK = 120; // 1問に 数える時間の 上限（秒）。おきっぱなしを 数えない
+
+// 自分で 書く問題を、書いて 答えるか・えらんで 答えるか（さわれない 画面の パソコンだけ。端末ごとに おぼえる）
+const WAY = "yume-yama-kaku";
+const canTouch = () => window.matchMedia?.("(any-pointer: coarse)").matches ?? true;
+function handWay(next) {
+  try {
+    if (next !== undefined) localStorage.setItem(WAY, next ? "write" : "pick");
+    return localStorage.getItem(WAY) !== "pick";
+  } catch {
+    return true;
+  }
+}
 
 // いまのバッジから、次に要ることを文にする（バッジずかんでも使う）
 export function needText(rec, grade, todayStr) {
@@ -128,6 +140,8 @@ export function mount(el, ctx, params = {}) {
     ctx.go(isNote ? "home" : "pick");
     return;
   }
+  // 書く問題の お手本を 先に 読んで おく
+  for (const q of questions) if (q.yubi) preload(q.target);
   const unit = isPlacement || gate || isNote ? null : unitById(params.unitId);
   const results = []; // {unitId, k, ok}（まちがい直しは入れない）
   const wrongs = [];
@@ -240,12 +254,31 @@ export function mount(el, ctx, params = {}) {
       const b = win.getBoundingClientRect();
       r = { x: b.left - a.left, y: b.top - a.top, w: b.width, h: b.height };
     }
-    // せつめいの 紙が 画面を おおう ときは、うごかさず、名前も けす（上の ボタンと 重なる）
-    const cover = m === "told" && r.h <= 96;
-    root.classList.toggle("is-cover", cover);
-    if (!cover && r.w > 60 && r.h > 40) stage.frame(r, instant);
+    // まどが 低い ときは、敵の 名前を けす（上の ボタンと 重なる）。せつめいの 紙が 画面を おおう ときは、うごかしも しない
+    const low = r.h <= 96;
+    root.classList.toggle("is-cover", low);
+    if (!(low && m === "told") && r.w > 60 && r.h > 40) stage.frame(r, instant);
   }
-  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => frame()) : null;
+  // 説明の 絵が 1まいなら、紙の 高さに 合わせる。地図は あいて いる 高さまで 大きく（県の 名前を 読める ように）、
+  // ほかの 絵は、あふれる ときだけ 小さく する
+  function fitFig() {
+    const figs = tell.querySelectorAll(".step-fig > .fig-svg");
+    if (figs.length !== 1) return;
+    const fig = figs[0];
+    const list = tell.querySelector(".steps");
+    const box = getComputedStyle(list).overflowY === "auto" ? list : tell;
+    fig.style.removeProperty("--figh");
+    if (fig.classList.contains("is-map")) fig.style.setProperty("--figh", "440px");
+    const over = box.scrollHeight - box.clientHeight;
+    if (over > 0) fig.style.setProperty("--figh", `${Math.max(150, Math.floor(fig.getBoundingClientRect().height - over))}px`);
+  }
+  const ro =
+    typeof ResizeObserver === "function"
+      ? new ResizeObserver(() => {
+          fitFig();
+          frame();
+        })
+      : null;
   ro?.observe(root);
   ro?.observe(win);
   function mode(m) {
@@ -285,7 +318,7 @@ export function mount(el, ctx, params = {}) {
   // ---- せつめい ----
   const stepsOf = (q) =>
     q.steps ?? (q.explanation ? [q.explanation] : []);
-  const stepEl = (st, i, many) =>
+  const stepEl = (st, i, many, q) =>
     h(
       "li",
       { class: "step" },
@@ -297,6 +330,7 @@ export function mount(el, ctx, params = {}) {
         typeof st === "object" && st.fig
           ? h("div", { class: "step-fig", html: figHTML(st.fig) })
           : null,
+        typeof st === "object" && st.kaki ? h("div", { class: "step-fig is-kaki" }, orderFig(st.kaki, q.missed)) : null,
         typeof st === "object" && (st.parts || st.pair || st.bun)
           ? h("div", { class: "step-bun", html: stepView(st) })
           : null,
@@ -316,19 +350,7 @@ export function mount(el, ctx, params = {}) {
 
   // 漢字の 問題は、ふりがなを 自動で つけない（答えが 見えて しまう）
   const word = (q, s) => rich(s, { ruby: !q.bun });
-  const speaker = (q) =>
-    q.bun
-      ? h("button", {
-          class: "pl-speak",
-          type: "button",
-          "aria-label": "よみあげる",
-          html: SPEAKER,
-          onClick: (e) => {
-            e.stopPropagation();
-            speak(speakText(q.bun));
-          },
-        })
-      : null;
+  const speaker = (q) => (q.bun ? speakButton(speakText(q.bun)) : null);
 
   function tellAnswer(q, ok, mine, value) {
     const more = !isPlacement && !retryAdded && wrongs.length > 0;
@@ -337,6 +359,7 @@ export function mount(el, ctx, params = {}) {
     // えらんだ まちがいに 合わせた ひとことは、2ばん目に
     const why = q.why?.[value];
     if (!ok && why) steps.splice(1, 0, why);
+    if (!ok && q.mixed) steps.unshift({ text: q.mixed, kanji: true });
     const next = h("button", {
       class: "big-btn primary tell-next",
       type: "button",
@@ -369,7 +392,7 @@ export function mount(el, ctx, params = {}) {
       tell.onclick = go;
     } else {
       // ざんねん：手順を 1つずつ 出す。全部 出てから 次へ
-      const items = steps.map((st, i) => stepEl(st, i, steps.length > 1));
+      const items = steps.map((st, i) => stepEl(st, i, steps.length > 1, q));
       const list = h("ol", { class: "steps" }, items);
       next.disabled = true;
       tell.replaceChildren(
@@ -423,6 +446,7 @@ export function mount(el, ctx, params = {}) {
     }
     keys = (e) => (e.key === "Enter" || e.key === " ") && (go(), true);
     tell.scrollTop = 0;
+    fitFig();
     mode("told");
     if (ok) next.focus({ preventScroll: true });
   }
@@ -445,7 +469,7 @@ export function mount(el, ctx, params = {}) {
     if (q.retry) {
       if (ok) fixed += 1;
     } else {
-      results.push({ unitId: q.unitId, k: q.k, ok });
+      results.push({ unitId: q.unitId, k: q.k, ok, wrote: ok && q.wrote ? q.target : null });
       if (!ok) wrongs.push(q);
     }
     paint(ok);
@@ -480,12 +504,35 @@ export function mount(el, ctx, params = {}) {
     // 計算メモは、算数で 絵を 選ぶ問題 いがい
     const memo = isMath && !q.cfig ? memoPad(q, g) : null;
     memoBtn.hidden = !memo;
-    const pad = (q.kind === "number" ? numberPad : choicePad)(q, g, (value, mine, paint) =>
-      answer(q, value, mine, paint),
-    );
-    keys = pad.onKey;
-    right.className = "pl-right" + (memo ? " has-memo" : "") + (q.cfig ? " has-pics" : "");
-    right.replaceChildren(...[memo, pad.el].filter(Boolean));
+    const askline = h("p", { class: "pl-askline" });
+    let hand = q.yubi && (canTouch() || handWay());
+    // えらぶ 形への 切りかえ：タッチの 無い パソコンでは いつも 出す。iPad では、何回 書いても 通らない ときだけ 出す
+    //（書けない 人が 止まらない ように、読み上げの 機能には はじめから 見える）
+    const way = q.yubi
+      ? h("button", { class: "pl-way" + (canTouch() ? " is-late" : ""), type: "button", onClick: () => setPad(canTouch() ? !hand : handWay(!hand)) })
+      : null;
+    function setPad(byHand) {
+      hand = byHand;
+      q.missed = [];
+      q.mixed = null;
+      q.wrote = false;
+      const pad = (q.kind === "number" ? numberPad : hand ? kakuPad : choicePad)(
+        q,
+        g,
+        (value, mine, paint) => answer(q, value, mine, paint),
+        {
+          onFail: () => root.isConnected && questions[index] === q && setPad(false), // お手本が 読めない ときは、えらぶ形に
+          onStuck: () => way?.classList.remove("is-late"),
+        },
+      );
+      keys = pad.onKey;
+      right.className = "pl-right" + (memo ? " has-memo" : "") + (q.cfig ? " has-pics" : "");
+      root.classList.toggle("is-yubi", Boolean(hand));
+      right.replaceChildren(...[memo, pad.el].filter(Boolean));
+      askline.innerHTML = rich(q.yubi && !hand ? q.pickText : q.text);
+      if (way) way.innerHTML = t(hand ? "kaku.pick" : "kaku.write", g);
+    }
+    setPad(hand);
     paper.className =
       "pl-q" +
       (q.fig ? " has-fig" : "") +
@@ -498,14 +545,21 @@ export function mount(el, ctx, params = {}) {
           : null,
         // 書く問題は、文を 聞いてから 考えられる（読む問題で 聞くと 答えが 分かって しまう）
         q.bun
-          ? h("div", { class: "pl-ask" }, h("p", { class: "pl-askline", html: rich(q.text) }), q.form === "read" ? null : speaker(q))
+          ? h("div", { class: "pl-ask" }, askline, q.form === "read" ? null : speaker(q), way)
           : h("p", { class: "pl-text", html: rich(q.text) }),
         q.bun ? h("p", { class: "pl-bun", html: bunHTML(q.bun, q.form) }) : null,
-        // まちがい直しでは、はじめの一歩を 見せておく
-        q.retry && q.steps?.length > 1
+        // まちがい直しでは、はじめの一歩を 見せておく（漢字は 答えが 見えて しまうので 出さない）
+        q.retry && !q.bun && q.steps?.length > 1
           ? h("p", { class: "pl-hint" }, h("small", { html: t("play.hint", g) }), h("span", { html: rich(typeof q.steps[0] === "string" ? q.steps[0] : q.steps[0].text) }))
           : null,
-        q.fig ? h("div", { class: "pl-fig", html: figHTML(q.fig) }) : null,
+        // 地図の ア〜エは、地図を おしても 答えられる
+        q.fig
+          ? h("div", {
+              class: "pl-fig",
+              html: figHTML(q.fig),
+              onClick: (e) => right.querySelectorAll(".pick")[q.choices?.indexOf(e.target.closest("[data-pick]")?.dataset.pick)]?.click(),
+            })
+          : null,
       ].filter(Boolean),
     );
     paper.scrollTop = 0;
@@ -610,6 +664,8 @@ export function mount(el, ctx, params = {}) {
     const who = enemyOf(foe.grade, foe.subject, foe.boss);
     const isNewFoe = defeated && !p.foes?.[who.id];
     if (defeated) next = beatFoe(next, p.id, who.id);
+    const wrote = results.filter((r) => r.wrote).map((r) => r.wrote);
+    if (wrote.length) next = writeKanji(next, p.id, wrote);
     next = study(withFree(next));
     if (next !== ctx.state) ctx.commit(next);
 

@@ -1,4 +1,4 @@
-// ずかん。「てき」＝やっつけた てきが ならぶ（左の台に 立つ）／「バッジ」＝全単元の うまり具合
+// ずかん。「てき」＝やっつけた てきが ならぶ（左の台に 立つ）／「漢字」＝見ないで 書けた 字に 花まる／「バッジ」＝全単元の うまり具合
 import { h } from "./dom.js";
 import { t, unitLabel, softLabel } from "../strings.js";
 import { badgeChip, navBar } from "./common.js";
@@ -9,6 +9,7 @@ import { sfx } from "./sfx.js";
 import { unitsOf, GRADES, subjectsFor, UNITS } from "../units.js";
 import { badgeOf } from "../badge.js";
 import { FOES } from "../enemies.js";
+import { kanjiTiles } from "./kanji-tiles.js";
 
 const LEGEND = ["gold", "silver", "bronze", "mastered", "weak", "tried"];
 
@@ -21,6 +22,7 @@ export function mount(el, ctx, params = {}) {
   const beaten = (f) => p.foes?.[f.id] ?? 0;
   let tab = params.tab ?? "foe";
   let subject = SUBJECTS.includes(params.subject) ? params.subject : SUBJECTS[0];
+  let kgrade = params.kgrade ?? g;
   let foe = foes.find((f) => beaten(f)) ?? foes.find((f) => f.grade === g) ?? foes[0];
 
   const st = stand({ grade: foe.grade });
@@ -174,10 +176,52 @@ export function mount(el, ctx, params = {}) {
     ];
   }
 
+  // ---- 漢字 ----
+  function kanjiList() {
+    const wrote = (k) => p.kaki?.[k];
+    const units = unitsOf(kgrade, "kanji");
+    const all = units.flatMap((u) => [...u.kanji]);
+    const n = all.filter(wrote).length;
+    return [
+      h(
+        "div",
+        { class: "bk-subjects", role: "tablist" },
+        GRADES.map((x) =>
+          h("button", {
+            class: "tab is-grade" + (x === kgrade ? " is-current" : ""),
+            type: "button",
+            role: "tab",
+            "aria-selected": String(x === kgrade),
+            html: t("map.grade", g, { g: x }),
+            onClick: () => {
+              kgrade = x;
+              draw();
+            },
+          }),
+        ),
+        h("p", { class: "kj-how", html: t("zukan.how", g) }),
+      ),
+      h("div", { class: "kj-bar", role: "img", "aria-label": `${n} / ${all.length}` }, h("i", { style: `width:${(100 * n) / all.length}%` })),
+      h(
+        "div",
+        { class: "kj-rows" },
+        units.map((u) =>
+          h(
+            "section",
+            { class: "kj-row" },
+            h("h3", { text: softLabel(unitLabel(u, g)) }),
+            kanjiTiles(ctx, u, { route: "zukan", params: { tab: "kanji", kgrade } }),
+          ),
+        ),
+      ),
+    ];
+  }
+
   function draw() {
     const have = foes.filter(beaten).length;
+    const inGrade = unitsOf(kgrade, "kanji").flatMap((u) => [...u.kanji]);
     closeSheet();
-    root.classList.toggle("is-wide", tab === "badge");
+    root.classList.toggle("is-wide", tab !== "foe");
     panel.replaceChildren(
       ...[
         h(
@@ -186,7 +230,7 @@ export function mount(el, ctx, params = {}) {
           h(
             "div",
             { class: "tabs", role: "tablist" },
-            ["foe", "badge"].map((x) =>
+            ["foe", "kanji", "badge"].map((x) =>
               h("button", {
                 class: "tab" + (x === tab ? " is-current" : ""),
                 type: "button",
@@ -202,9 +246,13 @@ export function mount(el, ctx, params = {}) {
               }),
             ),
           ),
-          tab === "foe" ? h("b", { class: "bk-count", html: t("foe.count", g, { n: have, all: foes.length }) }) : null,
+          tab === "foe"
+            ? h("b", { class: "bk-count", html: t("foe.count", g, { n: have, all: foes.length }) })
+            : tab === "kanji"
+              ? h("b", { class: "bk-count", html: t("zukan.num", g, { n: inGrade.filter((k) => p.kaki?.[k]).length, all: inGrade.length }) })
+              : null,
         ),
-        ...(tab === "foe" ? foeList() : badgeList()),
+        ...(tab === "foe" ? foeList() : tab === "kanji" ? kanjiList() : badgeList()),
       ]
         .flat(Infinity)
         .filter(Boolean),

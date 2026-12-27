@@ -1,5 +1,5 @@
 // 保存・読み込み・移行・書き出し・取り込み（storage を引数で受ける。画面に依存しない）
-import { unitById } from "./units.js";
+import { unitById, KANJI_BY_GRADE } from "./units.js";
 import { emptyRecord, evidenceDates } from "./badge.js";
 import { levelOf } from "./level.js";
 import { applyNotes, MAX_NOTES, NOTE_GAPS } from "./notebook.js";
@@ -48,6 +48,8 @@ function defaultProfile(id, name, grade, showYama) {
     log: [],
     // やっつけた てき（てきの ずかん）。{ "enemy-g1-math": 回数 }
     foes: {},
+    // 見ないで 書けた 漢字（かん字ずかん）。{ "校": 回数 }
+    kaki: {},
   };
 }
 
@@ -210,6 +212,15 @@ function storedFoes(row, units, gates) {
   return out;
 }
 
+// かん字ずかん。習う 1026字だけを うけとる
+export const MAX_KAKI = 99;
+const ALL_KANJI = new Set(Object.values(KANJI_BY_GRADE).flatMap((list) => list.map((k) => k.kanji)));
+function storedKaki(row) {
+  const out = {};
+  if (isObj(row)) for (const [k, n] of Object.entries(row)) if (ALL_KANJI.has(k) && nat(n, MAX_KAKI)) out[k] = nat(n, MAX_KAKI);
+  return out;
+}
+
 // 日ごとの記録 { d: 日付, s: {教科: [といた数, せいかい数]}, sec: といていた 秒 }
 export const LOG_DAYS = 62;
 const LOG_SUBJECTS = ["math", "kanji", "rika", "shakai"];
@@ -225,14 +236,16 @@ function storedLog(rows) {
       if (Array.isArray(v) && isInt(v[0]) && isInt(v[1]) && v[0] > 0 && v[1] >= 0 && v[1] <= v[0])
         s[k] = [v[0], v[1]];
     }
-    out.push({ d: r.d, s, sec: nat(r.sec, 86400) });
+    const w = Array.isArray(r.w) && isInt(r.w[0]) && isInt(r.w[1]) && r.w[0] > 0 && r.w[1] >= 0 ? { w: [nat(r.w[0], 86400), nat(r.w[1], 9999)] } : {};
+    out.push({ d: r.d, s, sec: nat(r.sec, 86400), ...w });
   }
   return out.sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-LOG_DAYS);
 }
 
 // 1回といた分を、まちがいノートと 日ごとの記録に 入れる。
 //   results = [{unitId, k, ok}]（まちがい直しは 入れない）、isNote = ノートの問題を やった回
-export function recordStudy(state, profileId, results, todayStr, { sec = 0, isNote = false } = {}) {
+//   sec … 問題を といて いた 秒、write … 漢字を 書く れんしゅうの 秒、chars … れんしゅうで 見ないで 書けた 字の 数
+export function recordStudy(state, profileId, results, todayStr, { sec = 0, write = 0, chars = 0, isNote = false } = {}) {
   if (!isRealDate(todayStr)) throw new Error("日付が不正");
   return withProfile(state, profileId, (p) => {
     const r = applyNotes(p.notes, results, todayStr, isNote);
@@ -248,6 +261,7 @@ export function recordStudy(state, profileId, results, todayStr, { sec = 0, isNo
       if (x.ok) row[1] += 1;
     }
     day.sec = nat(day.sec + sec, 86400);
+    if (write > 0) day.w = [nat((day.w?.[0] ?? 0) + write, 86400), nat((day.w?.[1] ?? 0) + chars, 9999)];
     p.log = p.log.sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-LOG_DAYS);
   });
 }
@@ -376,6 +390,14 @@ export function beatFoe(state, profileId, foeId) {
   });
 }
 
+// 見ないで 書けた 漢字（かん字ずかんに のる）
+export function writeKanji(state, profileId, kanjis) {
+  return withProfile(state, profileId, (p) => {
+    p.kaki = { ...p.kaki };
+    for (const k of kanjis) if (ALL_KANJI.has(k)) p.kaki[k] = Math.min(MAX_KAKI, (p.kaki[k] ?? 0) + 1);
+  });
+}
+
 // 関門の旗（地図の上のしるし。バッジやレベルには関係しない）
 export function setGate(state, profileId, key, todayStr) {
   if (!GATE_KEY.test(key)) throw new Error(`関門が不正: ${key}`);
@@ -500,6 +522,7 @@ export function migrate(raw) {
         : 0,
       ...game,
       foes: storedFoes(rp.foes, units, game.gates),
+      kaki: storedKaki(rp.kaki),
     });
   }
   return out;

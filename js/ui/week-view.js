@@ -1,6 +1,6 @@
 // おうちの人のページの いちばん上「1週間のまとめ」の 画面。計算は js/week.js。
 import { h } from "./dom.js";
-import { weekSummary, weekWords, stuckUnits, timeText, minuteTicks, pct, SUBJECT_NAME } from "../week.js";
+import { weekSummary, weekWords, stuckUnits, timeText, minuteTicks, pct, SUBJECT_NAME, writtenKanji } from "../week.js";
 
 const DOW = ["日", "月", "火", "水", "木", "金", "土"];
 const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
@@ -21,7 +21,7 @@ function tiles(w) {
     "div",
     { class: "wk-tiles" },
     one("勉強した日", `${w.now.days}日`, (x) => `${x.days}日`),
-    one("解いていた時間", timeText(w.now.sec), (x) => timeText(x.sec)),
+    one("勉強した時間", timeText(w.now.sec), (x) => timeText(x.sec)),
     one("解いた問題", `${w.now.n}問`, (x) => `${x.n}問`),
     one("正解率", rateText(w.now.ok, w.now.n), (x) => rateText(x.ok, x.n)),
   );
@@ -37,14 +37,14 @@ function dayChart(w) {
   const words = (d) =>
     !d.known
       ? "まだ記録を始めていません"
-      : d.n
-        ? `${d.n}問のうち${d.ok}問正解`
-        : "解いた記録がありません";
+      : d.days
+        ? [d.n ? `${d.n}問のうち${d.ok}問正解` : "", d.write ? `漢字を書く練習${timeText(d.write)}` : ""].filter(Boolean).join("・")
+        : "勉強した記録がありません";
   const plot = h("div", { class: "wk-plot" });
   let shown = null;
   const show = (el, d) => {
     shown = el;
-    tip.replaceChildren(h("b", { text: d.known && d.n ? timeText(d.sec) : "なし" }), h("span", { text: `${md(d.d)}（${dow(d.d)}）` }), h("span", { text: words(d) }));
+    tip.replaceChildren(h("b", { text: d.days ? timeText(d.sec) : "なし" }), h("span", { text: `${md(d.d)}（${dow(d.d)}）` }), h("span", { text: words(d) }));
     tip.hidden = false;
     // ぼうの 上に 出し、はしの日は 外へ はみ出さない
     const x = el.offsetLeft + el.offsetWidth / 2;
@@ -64,7 +64,7 @@ function dayChart(w) {
         class: "wk-day" + (d.known ? "" : " is-unknown"),
         tabindex: "0",
         role: "img",
-        "aria-label": `${md(d.d)} ${dow(d.d)}曜日 ${d.known && d.n ? timeText(d.sec) : ""} ${words(d)}`,
+        "aria-label": `${md(d.d)} ${dow(d.d)}曜日 ${d.days ? timeText(d.sec) : ""} ${words(d)}`,
         onPointerenter: () => show(el, d),
         onPointerdown: () => show(el, d),
         onPointerleave: (ev) => ev.pointerType === "mouse" && hide(el),
@@ -92,7 +92,7 @@ function dayChart(w) {
   return h(
     "figure",
     { class: "wk-fig" },
-    h("figcaption", { text: "日ごとの解いていた時間（分）" }),
+    h("figcaption", { text: "日ごとの勉強した時間（分）" }),
     h(
       "div",
       { class: "wk-chart" },
@@ -150,14 +150,16 @@ function table(w) {
       h(
         "table",
         {},
-        head("日", "時間", "問題", "正解", "正解率"),
+        head("日", "時間", ...(w.now.write ? ["書く練習"] : []), "問題", "正解", "正解率"),
         h(
           "tbody",
           {},
           w.days.map((d) =>
             line(
               `${md(d.d)}（${dow(d.d)}）`,
-              !d.known ? ["記録前", "", "", ""] : d.n ? [timeText(d.sec), `${d.n}問`, `${d.ok}問`, rateText(d.ok, d.n)] : ["なし", "", "", ""],
+              !d.known || !d.days
+                ? [d.known ? "なし" : "記録前", ...(w.now.write ? [""] : []), "", "", ""]
+                : [timeText(d.sec), ...(w.now.write ? [d.write ? timeText(d.write) : ""] : []), `${d.n}問`, `${d.ok}問`, rateText(d.ok, d.n)],
             ),
           ),
         ),
@@ -197,7 +199,9 @@ function stuck(profile, today) {
           h("span", { class: "wk-where", text: unit.subject === "kanji" ? `${unit.grade}年` : `${unit.grade}年 ${SUBJECT_NAME[unit.subject]}` }),
           h("b", { text: unit.name.replace(/^\d年の漢字 /, "漢字 ") }),
           h("span", { class: "wk-n", text: `${n}問` }),
-          what.length ? h("span", { class: "wk-what", text: unit.subject === "kanji" ? what.slice(0, 8).join("　") : `${math ? "例：" : ""}${what[0]}` }) : null,
+          what.length
+            ? h("span", { class: "wk-what" }, unit.subject === "kanji" ? what.slice(0, 8).map((x) => h("span", { text: x })) : `${math ? "例：" : ""}${what[0]}`)
+            : null,
         ),
       ),
     ),
@@ -211,18 +215,27 @@ function stuck(profile, today) {
 export function weekSection(profile, today) {
   const w = weekSummary(profile, today);
   const has = w.since !== null;
+  const kaki = writtenKanji(profile);
   return h(
     "section",
     { class: "wk" },
     h("div", { class: "wk-head" }, h("h2", { text: "1週間のまとめ" }), h("span", { class: "note", text: `${md(w.from)}（${dow(w.from)}）〜${md(w.to)}（${dow(w.to)}）` })),
-    h("p", { class: "wk-words", text: weekWords(w) }),
+    // 1文ずつ ひとまとまりで 折りかえす
+    h("p", { class: "wk-words" }, weekWords(w).split(/(?:。)/).filter(Boolean).map((x) => h("span", { text: `${x}。` }))),
     has ? tiles(w) : null,
-    has && w.now.n ? h("div", { class: "wk-figs" }, dayChart(w), subjectRates(w)) : null,
-    has && w.now.n ? table(w) : null,
+    has && w.now.days ? h("div", { class: "wk-figs" }, dayChart(w), subjectRates(w)) : null,
+    has && w.now.days ? table(w) : null,
     has && !w.before ? h("p", { class: "note", text: `前の7日間との比較は、記録がそろう${md(w.beforeFrom)}から出ます。` }) : null,
     has || (profile.notes ?? []).length ? stuck(profile, today) : null,
+    kaki.length
+      ? [
+          h("h3", { text: "手で書けた漢字" }),
+          h("p", { class: "wk-kaki" }, kaki.map((r) => h("span", {}, `${r.grade}年 `, h("b", { text: `${r.n}字` }), ` / ${r.all}字`))),
+          h("p", { class: "note", text: "画面に手で書いて、形と書き順が合った漢字です。6画以上の字は、お手本を1〜3画だけ見た場合も数えます。どの字が書けたかは、こどもの画面の「ずかん」→「漢字」で見えます。" }),
+        ]
+      : null,
     has
-      ? h("p", { class: "note", text: "正解率は、1回目の答えで数えています（やり直しは入れません）。時間は、問題が出てから答えるまでの合計で、1問につき2分までです。途中でやめた回は入りません。" })
+      ? h("p", { class: "note", text: "正解率は、1回目の答えで数えています（やり直しは入れません）。時間は、問題が出てから答えるまで（1問につき2分まで）と、漢字を書く練習（1字につき90秒まで）の合計です。途中でやめた回は入りません。" })
       : null,
   );
 }

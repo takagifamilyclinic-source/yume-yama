@@ -64,6 +64,8 @@
 .pl-unit {
   flex: 0 1 auto;
   min-width: 0;
+  display: block; /* 長い 名前は「…」に する（flex の ままだと 途中で 切れる） */
+  line-height: 37px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -228,7 +230,7 @@
   overflow: auto;
   display: grid;
   justify-items: center;
-  align-content: center;
+  align-content: safe center;
   gap: 10px;
   padding: 16px 20px;
   border: 3px solid var(--wood);
@@ -275,6 +277,32 @@
   width: min(100%, calc(var(--w) * 1.6px), calc(var(--w) / var(--h) * var(--figh, 240px)));
   height: auto;
   aspect-ratio: var(--w) / var(--h);
+}
+/* 地図は 大きく 見せる。ア〜エの 所は おせる */
+.fig-svg.is-map {
+  --figh: min(46dvh, 420px);
+}
+.step-fig .fig-svg.is-map {
+  --figh: min(34dvh, 300px);
+}
+@media (max-width: 639px) {
+  .fig-svg.is-map,
+  .step-fig .fig-svg.is-map {
+    --figh: 30dvh;
+  }
+}
+@media (max-height: 560px) and (min-aspect-ratio: 11/10) {
+  .fig-svg.is-map,
+  .step-fig .fig-svg.is-map {
+    --figh: 58dvh;
+  }
+}
+.fig-svg [data-pick] {
+  cursor: pointer;
+}
+.fig-svg path[data-pick]:hover,
+.fig-svg path[data-pick]:active {
+  fill: #ffc56e;
 }
 .fig-table-wrap {
   max-width: 100%;
@@ -1109,6 +1137,9 @@
     padding: 0 10px;
     font-size: 0.86rem;
   }
+  .pl-unit {
+    line-height: 31px;
+  }
   .pl-memo-btn:not([hidden]) {
     display: inline-flex;
   }
@@ -1177,7 +1208,7 @@
     font-size: 1.35rem;
   }
   .pl-tell {
-    padding: 12px 14px 16px;
+    padding: 12px 14px 20px;
   }
   .tell-head,
   .pl-tell.is-ng .tell-head {

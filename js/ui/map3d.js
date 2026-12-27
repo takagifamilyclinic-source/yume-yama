@@ -909,6 +909,8 @@ export async function createMapView(el, { key, names, nodes, here }) {
   const layer = h("div", { class: "m3-tags" }, tags);
   const names3 = tags.map((b) => b.querySelector(".m3-name"));
   let half = []; // ふだの 幅の 半分（画面の 大きさが かわったら はかり直す）
+  let tall = []; // ふだの 高さ（同じ）
+  const under = []; // かさなって、名前を かくして いる ふだ
 
   // ---- 指で 動かす（よこ＝道に 沿って 進む、たて＝上の段・下の段へ）
   let drag = null;
@@ -996,6 +998,7 @@ export async function createMapView(el, { key, names, nodes, here }) {
     w = nw;
     ht = nh;
     half = [];
+    tall = [];
     r.setPixelRatio(gfx.ratio);
     r.setSize(w, ht, false);
   }
@@ -1100,6 +1103,7 @@ export async function createMapView(el, { key, names, nodes, here }) {
   function placeTags() {
     // まどの 右はし。学年ボタンや 紙の 下に ふだが もぐらないように、手前で とめる
     const edge = reg.x + reg.w - 4;
+    const list = [];
     nodes.forEach((n, i) => {
       const a = trail.stops[i];
       const off = Math.abs(wrap(a - phi));
@@ -1116,16 +1120,33 @@ export async function createMapView(el, { key, names, nodes, here }) {
           const k = clamp((0.98 - off) / 0.28);
           const s = mixN(0.72, 1, clamp(1 - Math.abs(dy) / 9)) * mixN(0.8, 1, k);
           half[i] ||= names3[i].offsetWidth / 2;
+          tall[i] ||= names3[i].offsetHeight;
           const over = Math.max(0, sx + half[i] * s - edge);
           tags[i].style.setProperty("--dx", `${(-over / s).toFixed(1)}px`);
           tags[i].style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) scale(${s.toFixed(3)})`;
           tags[i].style.opacity = (k * clamp(1 - (sx - edge) / 24)).toFixed(2);
           tags[i].style.zIndex = String(100 - Math.round(Math.abs(dy) * 6) + (i === here ? 40 : 0));
+          list.push({ i, rank: off * 10 + Math.abs(dy) * 0.7 - (i === here ? 1.2 : 0), l: sx - over - half[i] * s, r: sx - over + half[i] * s, t: sy + 22 * s, b: sy + (22 + tall[i]) * s });
         }
       }
       const v = show ? "visible" : "hidden";
       if (tags[i].style.visibility !== v) tags[i].style.visibility = v;
     });
+    thin(list);
+  }
+  // 名前が かさなる ときは、まん中に 近い ほうだけ 出す（マスは おせる まま）。
+  // 出たり 消えたり しない ように、かくす ときと 出す ときの さかい目を ずらす
+  function thin(list) {
+    const kept = [];
+    for (const a of list.sort((x, y) => x.rank - y.rank)) {
+      const [dx, dy] = under[a.i] ? [-4, -2] : [8, 5];
+      const hit = kept.some((b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > dx && Math.min(a.b, b.b) - Math.max(a.t, b.t) > dy);
+      if (!hit) kept.push(a);
+      if (Boolean(under[a.i]) !== hit) {
+        under[a.i] = hit;
+        tags[a.i].classList.toggle("is-under", hit);
+      }
+    }
   }
   function stop() {
     if (stopped) return;

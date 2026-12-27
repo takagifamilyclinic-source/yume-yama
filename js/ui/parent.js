@@ -655,6 +655,12 @@ function childPanel(ctx, pid, redraw) {
   );
 }
 
+const CREDITS = [
+  ["漢字の書き順：", "KanjiVG（© Ulrich Apel ほか、CC BY-SA 3.0）。小学校の1,026字だけを選び、数字を丸めて使っています。加工したデータも同じ許可で公開しています。", [["KanjiVG", "https://kanjivg.tagaini.net/"], ["CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0/deed.ja"]]],
+  ["日本地図：", "国土地理院「地球地図日本」第2.1版の行政界を加工して作成。小さい島は省いています。奄美・沖縄は、左上のわくに動かしてあります。", [["国土地理院", "https://www.gsi.go.jp/kankyochiri/gm_jpn.html"]]],
+  ["漢字の読み：", "常用漢字表の音訓と、KANJIDIC2（EDRDG、CC BY-SA 4.0）を突き合わせたもの。", [["EDRDG", "https://www.edrdg.org/"]]],
+];
+
 function wholePanel(ctx, redraw) {
   const pinInput = h("input", {
     type: "password",
@@ -849,6 +855,19 @@ function wholePanel(ctx, redraw) {
             }
           },
         }),
+      ),
+    ),
+    // 使っている 資料（利用の条件：名前と 許可の種類を 書く）
+    h(
+      "section",
+      {},
+      h("h2", { text: "使っている資料" }),
+      h(
+        "ul",
+        { class: "note credits" },
+        CREDITS.map(([what, text, links]) =>
+          h("li", {}, h("b", { text: what }), text, ...links.flatMap(([name, href]) => [" ", h("a", { href, target: "_blank", rel: "noopener", text: name })])),
+        ),
       ),
     ),
   );

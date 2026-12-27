@@ -70,6 +70,10 @@
   overflow-wrap: anywhere;
   text-wrap: balance;
   transform: translateX(var(--dx, 0));
+  transition: opacity 0.2s;
+}
+.m3-tag.is-under .m3-name {
+  opacity: 0;
 }
 .m3-tag.is-here .m3-name {
   background: linear-gradient(var(--gold-1), var(--gold-2));
@@ -258,6 +262,15 @@
   display: grid;
   justify-items: center;
 }
+/* 地図は 少し 大きく。ただし「はじめる」が かくれない 高さまで */
+.peek-fig .fig-svg.is-map {
+  --figh: min(27dvh, 216px);
+}
+@media (max-width: 639px) {
+  .peek-fig .fig-svg.is-map {
+    --figh: min(14.5dvh, 124px);
+  }
+}
 .peek-pics {
   --figh: min(12dvh, 92px);
   display: grid;
@@ -266,22 +279,11 @@
   align-items: center;
   justify-items: center;
 }
-.peek-kanji {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-}
-.peek-kanji span {
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  border: 2px solid #ead9b4;
-  border-radius: 12px;
-  background: #fff;
-  font-size: 1.7rem;
-  font-weight: 700;
-}
 .world-sheet .big-btn {
+  /* 紙が 長くても「はじめる」は いつも 見える */
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
   min-height: 62px;
   margin: 0;
   font-size: 1.3rem;
@@ -309,13 +311,16 @@
 }
 
 @media (max-aspect-ratio: 1/1) {
+  .has-sheet .world-here {
+    visibility: hidden;
+  }
   .world-sheet {
     left: 12px;
     right: 12px;
     top: auto;
     width: auto;
     max-width: 640px;
-    max-height: min(58%, 620px);
+    max-height: min(60%, 690px);
     margin: 0 auto;
   }
 }
@@ -745,6 +750,14 @@
   .hm-bars,
   .hm-switch {
     display: none;
+  }
+  .world-sheet {
+    gap: 8px;
+    padding: 14px 18px;
+  }
+  .world-sheet .big-btn {
+    min-height: 50px;
+    font-size: 1.15rem;
   }
   .world-tab,
   .world-check,

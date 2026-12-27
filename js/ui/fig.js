@@ -7,6 +7,7 @@ import {
 } from "./fig-base.js";
 import { RIKA_FIGS } from "./fig-rika.js";
 import { SHAKAI_FIGS } from "./fig-shakai.js";
+import { CHIZU_FIGS } from "./fig-chizu.js";
 
 // 角の しるし。p が頂点、a・b が辺の向こうの点
 function angleMark(p, a, b, label, o = {}) {
@@ -261,7 +262,7 @@ const F = {
     return svg(330, 194, tri(e0, eA, "#bfeedd", "#2f8f6b") + tri(eA, eB, "#ffd9a8", "#d58a26") + angleMark(c, e0, eA, `${a}°`, { r: 52, round: true, gap: 22 }) + angleMark(c, eA, eB, `${b}°`, { r: 52, round: true, gap: 22 }) + path(`M${c[0] + 26} ${c[1]} A26 26 0 ${a + b > 180 ? 1 : 0} 0 ${pt(pol(c[0], c[1], 26, -(a + b)))}`, "none", ASK, 6) + ask(c[0], c[1] + 22, "ア", 20), "かさねた 三角じょうぎ");
   },
   crossang: ({ a, ask: q }) => { const c = [150, 90], L = 118, p = [pol(c[0], c[1], L, 0), pol(c[0], c[1], L, -a), pol(c[0], c[1], L, 180), pol(c[0], c[1], L, 180 - a)]; return svg(300, 180, line(p[0], p[2], INK, 5) + line([c[0] + (p[1][0] - c[0]) * 0.72, c[1] + (p[1][1] - c[1]) * 0.72], [c[0] + (p[3][0] - c[0]) * 0.72, c[1] + (p[3][1] - c[1]) * 0.72], INK, 5) + angleMark(c, p[0], p[1], `${a}°`, { r: 30, round: true }) + (q === "op" ? angleMark(c, p[2], p[3], "ア", { r: 30, round: true }) : angleMark(c, p[1], p[2], "ア", { r: 30, round: true })), "交わる 直線"); },
-  lineg: ({ title, labels, values, unit, max, big, small }) => { const W = 440, x0 = 50, y0 = 224, h = 180, y = (v) => y0 - (v / max) * h, dx = (W - x0 - 24) / (labels.length - 1), x = (i) => x0 + 8 + dx * i; return svg(W, 262, text(W / 2 + 10, 14, title, 18) + text(x0 - 9, 20, unit, 14, LINE, "end") + seq(max / small + 1, (i) => line([x0, y(i * small)], [W - 6, y(i * small)], i % (big / small) ? "#e7ecf5" : "#a9b5d0", i % (big / small) ? 1.1 : 2) + (i % (big / small) ? "" : text(x0 - 9, y(i * small), i * small, 16, INK, "end", false))).join("") + labels.map((l, i) => line([x(i), y0], [x(i), 44], "#d3dcec", 1.2) + text(x(i), y0 + 20, l, 15.5, INK, "middle", false)).join("") + line([x0, y0], [W - 6, y0], INK, 3) + line([x0, y0], [x0, 40], INK, 3) + path("M" + values.map((v, i) => pt([x(i), y(v)])).join(" L"), "none", RED, 4) + values.map((v, i) => circ(x(i), y(v), 5.5, RED, "#fff", 2)).join(""), "おれ線グラフ"); },
+  lineg: ({ title, labels, values, unit, max, big, small }) => { const W = 440, x0 = 50, y0 = 224, h = 180, y = (v) => y0 - (v / max) * h, dx = (W - x0 - 34) / (labels.length - 1), x = (i) => x0 + 8 + dx * i; return svg(W, 262, text(W / 2 + 10, 14, title, 18) + text(x0 - 9, 20, unit, 14, LINE, "end") + seq(max / small + 1, (i) => line([x0, y(i * small)], [W - 6, y(i * small)], i % (big / small) ? "#e7ecf5" : "#a9b5d0", i % (big / small) ? 1.1 : 2) + (i % (big / small) ? "" : text(x0 - 9, y(i * small), i * small, 16, INK, "end", false))).join("") + labels.map((l, i) => line([x(i), y0], [x(i), 44], "#d3dcec", 1.2) + text(x(i), y0 + 20, l, 15.5, INK, "middle", false)).join("") + line([x0, y0], [W - 6, y0], INK, 3) + line([x0, y0], [x0, 40], INK, 3) + path("M" + values.map((v, i) => pt([x(i), y(v)])).join(" L"), "none", RED, 4) + values.map((v, i) => circ(x(i), y(v), 5.5, RED, "#fff", 2)).join(""), "おれ線グラフ"); },
   grid: ({ w, h, cut }) => { const s = 30, W = (w + 2) * s, H = (h + 2) * s; return svg(W, H, gridBg(W, H, s) + seq(w * h, (i) => (i < w && i >= w - cut ? "" : rect((1 + (i % w)) * s, (1 + Math.floor(i / w)) * s, s, s, "#9fe0ee", "#1f87a3", 2))).join(""), "方眼"); },
   ell: ({ w, h, a, b, line: ln }) => { const k = Math.min(230 / w, 170 / h), x = 58, y = 34, X = (v) => x + v * k, Y = (v) => y + v * k, P = [[X(0), Y(0)], [X(w - a), Y(0)], [X(w - a), Y(b)], [X(w), Y(b)], [X(w), Y(h)], [X(0), Y(h)]]; return svg(w * k + 116, h * k + 72, (ln ? rect(X(w - a), Y(0), a * k, b * k, "#ffe2d3", ASK, 3, 0, 'stroke-dasharray="7 6"') : "") + poly(P, SKY, INK, 4) + text(X(0) - 30, Y(h / 2), `${h}cm`, 20) + text(X(w / 2), Y(h) + 22, `${w}cm`, 20) + text(X(w - a / 2), Y(b) - 16, `${a}cm`, 19) + text(X(w - a) + 28, Y(b / 2) - 6, `${b}cm`, 19), "L字の 形"); },
   twolines: ({ k, turn }) => { const W = 170, H = 150, c = [85, 75], rot = (p) => { const a = rad(turn); return [c[0] + p[0] * Math.cos(a) - p[1] * Math.sin(a), c[1] + p[0] * Math.sin(a) + p[1] * Math.cos(a)]; }, L = 62, two = { perp: [[-L, 0], [L, 0], [0, -L], [0, L]], near: [[-L, 0], [L, 0], pol(0, 0, L, 73), pol(0, 0, L, 253)], cross: [[-L, 0], [L, 0], pol(0, 0, L, 48), pol(0, 0, L, 228)], para: [[-L, -18], [L, -18], [-L, 18], [L, 18]], slant: [[-L, -22], [L, -10], [-L, 22], [L, 8]] }[k].map(rot); return svg(W, H, line(two[0], two[1], INK, 5) + line(two[2], two[3], BLUE, 5), "ふたつの 直線"); },
@@ -333,7 +334,7 @@ function cup(x, y, w, h, tenth, scale) {
 }
 
 // 理科・社会の図は 別のファイル（同じ {t:…} の 形で よぶ）
-Object.assign(F, RIKA_FIGS, SHAKAI_FIGS);
+Object.assign(F, RIKA_FIGS, SHAKAI_FIGS, CHIZU_FIGS);
 
 export const FIG_TYPES = Object.keys(F);
 export function figHTML(fig) {

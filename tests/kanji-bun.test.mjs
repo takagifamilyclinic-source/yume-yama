@@ -10,7 +10,8 @@ import { OKURI } from "../data/kanji/okuri.js";
 import {
   INFO, bunOf, bunText, partsOf, okuriOf, okuriSlips, soundSlips, makeKanjiQuestion, isKanji,
 } from "../js/kanji-bun.js";
-import { buildUnitSession, buildNoteSession, retryQuestion } from "../js/session.js";
+import { buildUnitSession, buildNoteSession, buildGateSession, retryQuestion } from "../js/session.js";
+import { buildPlacement } from "../js/placement.js";
 import { bunHTML, stepView, speakText, rubyWord } from "../js/ui/bun-view.js";
 import { seeded, himitsuWords } from "./helpers.mjs";
 
@@ -138,13 +139,12 @@ test("のばす音・小さい字の まちがい", () => {
   assert.ok(!soundSlips("やま").length);
 });
 
-test("1回の 挑戦：単元の 10字が 1回ずつ・読みと 書きが 半分ずつ", () => {
+test("1回の 挑戦：単元の 10字が 1回ずつ・読む4、えらぶ3、自分で 書く3", () => {
   for (const id of ["kanji-g1-01", "kanji-g3-05", "kanji-g6-10"]) {
     const u = UNITS.find((x) => x.id === id);
     const qs = buildUnitSession(id, 10, seeded(5));
     assert.deepEqual(qs.map((q) => q.target).sort(), [...u.kanji].sort());
-    assert.equal(qs.filter((q) => q.k.startsWith("read:")).length, 5);
-    assert.equal(qs.filter((q) => q.k.startsWith("write:")).length, 5);
+    assert.deepEqual(["read:", "write:", "yubi:"].map((x) => qs.filter((q) => q.k.startsWith(x)).length), [4, 3, 3]);
   }
 });
 
@@ -156,6 +156,48 @@ test("まちがいノート：同じ字・同じ きき方で もう一度。ま
   const r = retryQuestion(a, seeded(9));
   assert.ok(r.retry && r.bun === a.bun);
   assert.deepEqual([...r.choices].sort(), [...a.choices].sort());
+  const [y] = buildNoteSession([{ u: "kanji-g3-01", k: "yubi:安" }], seeded(4));
+  assert.ok(y.yubi && y.k === "yubi:安" && y.target === "安");
+  assert.ok(retryQuestion(y, seeded(2)).yubi);
+});
+
+test("5問の回は 読む2・書くのは 1問か 2問。はじめのチェックでは 書かせない。関門は 3つの きき方が まざる", () => {
+  const n = (qs, x) => qs.filter((q) => q.k.startsWith(x)).length;
+  const hands = new Set();
+  for (let s = 1; s < 40; s++) {
+    const qs = buildUnitSession("kanji-g2-03", 5, seeded(s * 7));
+    assert.equal(n(qs, "read:"), 2);
+    hands.add(n(qs, "yubi:"));
+    for (const c of [1, 2, 10]) assert.equal(n(buildUnitSession("kanji-g2-03", c, seeded(s), { yubi: false }), "yubi:"), 0);
+    assert.equal(n(buildPlacement(2, "kanji", seeded(s)), "yubi:"), 0);
+    const gate = buildGateSession(2, "kanji", 10, seeded(s * 3));
+    assert.deepEqual([n(gate, "read:"), n(gate, "write:"), n(gate, "yubi:")], [4, 3, 3]);
+  }
+  assert.deepEqual([...hands].sort(), [1, 2]);
+  // 1問だけの 回（はじめのチェック）は、読みに かたよらない
+  const ones = Array.from({ length: 60 }, (_, s) => buildUnitSession("kanji-g2-03", 1, seeded(s * 11 + 1), { yubi: false })[0].k.split(":")[0]);
+  assert.ok(ones.filter((k) => k === "read").length > 12 && ones.filter((k) => k === "write").length > 12);
+});
+
+test("自分で 書く問題：1026字ぜんぶで 作れる。えらぶ形にも なれる。せつめいの はじめは 書き順", () => {
+  for (const k of all) {
+    const q = makeKanjiQuestion(k.kanji, "yubi", seeded(k.strokes * 29 + 3));
+    assert.equal(q.answer, q.bun.w);
+    assert.ok(q.choices.includes(q.answer) && q.choices.length === 4, k.kanji);
+    assert.equal(q.steps[0].kaki, k.kanji);
+    assert.ok(q.steps[0].text.includes(String(k.strokes)), k.kanji);
+    assert.ok(q.text !== q.pickText && q.form === "write");
+  }
+});
+
+test("問題の文と せつめいの 漢字は、その学年までに 習うものだけ", () => {
+  for (const k of all)
+    for (const kind of ["read", "write", "yubi"])
+      for (let s = 1; s <= 3; s++) {
+        const q = makeKanjiQuestion(k.kanji, kind, seeded(s * 53 + k.strokes));
+        for (const x of [q.text, q.pickText ?? "", ...q.steps.map((x) => x.text), ...Object.values(q.why).map((x) => x.text)])
+          for (const c of x) if (isKanji(c) && c !== "々") assert.ok(INFO.get(c)?.grade <= k.grade, `${k.grade}年 ${k.kanji}: ${x} … ${c}`);
+      }
 });
 
 test("画面の 文：きく形では 答えが 見えない。答えの あとは ふりがなつき", () => {

@@ -13,6 +13,7 @@ import { enemyPic } from "./pic.js";
 import { enemyOf } from "../enemies.js";
 import { figHTML } from "./fig.js";
 import { rich } from "./rich.js";
+import { kanjiTiles } from "./kanji-tiles.js";
 
 function placementView(ctx) {
   const p = ctx.profile();
@@ -39,12 +40,13 @@ function placementView(ctx) {
 }
 
 // どんな問題が 出るかの 見本
-function preview(unit) {
+function preview(ctx, unit) {
   if (unit.subject === "kanji")
     return h(
       "div",
       { class: "peek-kanji" },
-      unit.kanji.map((k) => h("span", { text: k })),
+      kanjiTiles(ctx, unit, { route: "pick", params: { subject: "kanji", grade: unit.grade } }),
+      h("p", { html: t("renshu.peek", ctx.profile().grade) }),
     );
   let q;
   try {
@@ -167,7 +169,7 @@ export function mount(el, ctx, params = {}) {
           ),
         ),
         isUnit ? h("p", { class: "peek-head", html: t(subject === "kanji" ? "map.peekKanji" : "map.peek", g) }) : null,
-        isUnit ? preview(node.unit) : null,
+        isUnit ? preview(ctx, node.unit) : null,
         h("button", {
           class: "big-btn primary",
           type: "button",

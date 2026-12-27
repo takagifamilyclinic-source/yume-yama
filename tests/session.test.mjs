@@ -32,11 +32,10 @@ test("漢字は4択で正解が選択肢に1つだけ", () => {
   }
 });
 
-test("漢字で問われる字は単元の字だけ・読みと書きが半分ずつ", () => {
+test("漢字で問われる字は単元の字だけ・読む4、えらぶ3、自分で書く3", () => {
   const u = unitById("kanji-g1-02");
   const qs = buildUnitSession(u.id, 10, seeded(7));
-  assert.equal(qs.filter((q) => q.k.startsWith("read:")).length, 5);
-  assert.equal(qs.filter((q) => q.k.startsWith("write:")).length, 5);
+  assert.deepEqual(["read:", "write:", "yubi:"].map((x) => qs.filter((q) => q.k.startsWith(x)).length), [4, 3, 3]);
   for (const q of qs) assert.ok(u.kanji.includes(q.target), q.target);
 });
 

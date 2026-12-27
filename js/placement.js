@@ -22,7 +22,7 @@ export function placementTargets(profile) {
 export function buildPlacement(grade, subject, rng = Math.random) {
   const units = unitsOf(grade, subject).filter((u) => u.available);
   const per = units.length <= 10 ? 2 : 1;
-  return units.flatMap((u) => buildUnitSession(u.id, per, rng));
+  return units.flatMap((u) => buildUnitSession(u.id, per, rng, { yubi: false }));
 }
 
 // results: {unitId, ok}[]（1問につき1件）

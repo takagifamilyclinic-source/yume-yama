@@ -44,10 +44,17 @@ const TUNES = {
   chest: [[784, 0, 0.1], [988, 0.09, 0.1], [1175, 0.18, 0.1], [1568, 0.27, 0.4]],
 };
 
+// 字を 書く ときの 音：1画ごとに 音が のぼる（ドレミソラ）
+const SCALE = [523, 587, 659, 784, 880];
+export const strokeSound = (i) => ring([[SCALE[i % 5] * (1 + (Math.floor(i / 5) % 2)), 0, 0.13]], "sine", 0.7);
+
 export function sfx(name) {
-  const vol = VOLUME[audioMode()];
-  const tune = TUNES[name];
-  if (!vol || !tune) return;
+  if (TUNES[name]) ring(TUNES[name], name === "ng" ? "sine" : "triangle");
+}
+
+function ring(tune, type, share = 1) {
+  const vol = VOLUME[audioMode()] * share;
+  if (!vol) return;
   try {
     if (!audioContext(true)) return;
     if (ac.state === "suspended") ac.resume();
@@ -55,7 +62,7 @@ export function sfx(name) {
     for (const [freq, at, len] of tune) {
       const o = ac.createOscillator();
       const g = ac.createGain();
-      o.type = name === "ng" ? "sine" : "triangle";
+      o.type = type;
       o.frequency.value = freq;
       g.gain.setValueAtTime(0, t0 + at);
       g.gain.linearRampToValueAtTime(vol, t0 + at + 0.015);

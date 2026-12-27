@@ -2,7 +2,7 @@
 import { unitById, unitsOf, KANJI_BY_GRADE } from "./units.js";
 import { shuffle } from "./quiz-util.js";
 import { makeSet, makeOne, makeFrom } from "./math-bank.js";
-import { makeKanjiQuestion, kanjiPlan } from "./kanji-bun.js";
+import { makeKanjiQuestion, kanjiPlan, kanjiKinds } from "./kanji-bun.js";
 
 // 算数の1問を 画面に わたす形に する。k は まちがいノートの しるし（型の名前）
 const stepText = (s) => (typeof s === "string" ? s : s.text);
@@ -57,12 +57,13 @@ function quizOrder(items, count, rng) {
   return shuffle(rng, [...first, ...rest.slice(0, Math.max(0, count - first.length))]);
 }
 
-// 漢字の1問（kind は read か write。write は おくりがなを きく形に なることも ある）
+// 漢字の1問（kind は read・write・yubi。write は おくりがなを きく形に なることも ある）
 function kanjiQ(unit, kanji, kind, rng) {
   return { unitId: unit.id, ...makeKanjiQuestion(kanji, kind, rng), k: `${kind}:${kanji}` };
 }
 
-export function buildUnitSession(unitId, count = 10, rng = Math.random) {
+// yubi: false … 漢字で、自分で 書く問題を 出さない
+export function buildUnitSession(unitId, count = 10, rng = Math.random, { yubi = true } = {}) {
   const unit = unitById(unitId);
   if (!unit) throw new Error(`unknown unit: ${unitId}`);
   if (!unit.available) throw new Error(`unit not available: ${unitId}`);
@@ -80,8 +81,8 @@ export function buildUnitSession(unitId, count = 10, rng = Math.random) {
     );
   }
 
-  // 漢字：単元の字を 1回ずつ。読みと 書きを 半分ずつ、まぜて 出す
-  return kanjiPlan([...unit.kanji], count, rng).map((x) => kanjiQ(unit, x.kanji, x.kind, rng));
+  // 漢字：単元の字を 1回ずつ。読む・えらぶ・自分で 書くを まぜて 出す
+  return kanjiPlan([...unit.kanji], count, rng, { yubi }).map((x) => kanjiQ(unit, x.kanji, x.kind, rng));
 }
 
 // 関門：その学年・教科の遊べる単元から、なるべくばらけるように混ぜる
@@ -96,6 +97,11 @@ export function buildGateSession(
     unitsOf(grade, subject).filter((u) => u.available),
   );
   if (!units.length) throw new Error(`no units: ${grade} ${subject}`);
+  if (subject === "kanji")
+    return kanjiKinds(count, rng).map((kind, i) => {
+      const u = units[i % units.length];
+      return kanjiQ(u, u.kanji[Math.floor(rng() * u.kanji.length)], kind, rng);
+    });
   return Array.from(
     { length: count },
     (_, i) => buildUnitSession(units[i % units.length].id, 1, rng)[0],
@@ -113,7 +119,7 @@ export function buildNoteSession(notes, rng = Math.random) {
     }
     const [kind, kanji] = k.split(":");
     return KANJI_BY_GRADE[unit.grade].some((x) => x.kanji === kanji)
-      ? kanjiQ(unit, kanji, kind === "write" ? "write" : "read", rng)
+      ? kanjiQ(unit, kanji, ["write", "yubi"].includes(kind) ? kind : "read", rng)
       : buildUnitSession(u, 1, rng)[0];
   });
 }

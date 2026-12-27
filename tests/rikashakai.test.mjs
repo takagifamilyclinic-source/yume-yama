@@ -61,9 +61,14 @@ test("文の漢字は その学年まで（3年＝小3まで・4年＝小4まで
   for (const u of SIDE)
     for (const it of u.items)
       for (const str of [it.text, it.answer, ...it.wrong, it.explanation, ...figs(it).map((f) => inFig(f).replace("横断禁止", ""))]) // ひょうしきの 実物の 字
-        for (const ch of str)
+        for (const ch of str.replaceAll("近畿地方", "")) // 「畿」は 小学校で 習わないが、地方の 名前。かならず ふりがなが つく（下の テスト）
           if (KANJI.test(ch) && ch !== "卍") // 卍は 地図記号そのもの
             assert.ok(OK[u.grade].has(ch), `${u.id}: 「${ch}」 / ${str}`);
+});
+
+test("近畿地方には かならず ふりがな。「近き」（ちかき と 読める）とは 書かない", () => {
+  assert.match(rich("近畿地方の いちばん 東。"), /^<ruby>近畿地方<rt>きんきちほう<\/rt><\/ruby>の/);
+  for (const u of UNITS.filter((x) => x.items)) assert.doesNotMatch(JSON.stringify([u.name, u.items]), /近き/, u.id);
 });
 
 test("10問の回は 同じ問題が 重ならない・まちがい直しは 同じ問題", () => {
@@ -208,7 +213,8 @@ test("4年の 理科・社会：小4で 習う漢字には ふりがなが つ�
     ["伝える。伝しょうひ", "つたえる。でんしょうひ"],
     ["ちゅうしゃ器。うるしの 器", "ちゅうしゃき。うるしの うつわ"],
     ["変わる。変化。大変", "かわる。へんか。たいへん"],
-    ["鹿児島県と 徳島県と 広島県", "かごしまけんと とくしまけんと 広しま県"],
+    ["鹿児島県と 徳島県と 広島県", "かごしまけんと とくしまけんと ひろしまけん"],
+    ["大分県と 鳥取県の 半島", "おおいたけんと とっとりけんの はんとう"],
   ])
     assert.equal(say(a), b);
   // 行の おわりで 分かれると 読みにくい ことば

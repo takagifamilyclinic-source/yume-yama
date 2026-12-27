@@ -24,6 +24,9 @@
   font-weight: 700;
   line-height: 1.6;
 }
+.wk-words span {
+  display: inline-block;
+}
 .wk-tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -248,6 +251,9 @@
   text-align: end;
   font-weight: 400;
 }
+.wk-table :is(th, td) {
+  white-space: nowrap;
+}
 .wk-table th:first-child {
   text-align: start;
 }
@@ -272,6 +278,15 @@
   padding: 7px 0;
   border-bottom: 1px solid var(--line);
 }
+.wk-kaki {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin: 0;
+}
+.wk-kaki b {
+  font-size: 1.25rem;
+}
 .wk-where,
 .wk-what {
   color: var(--ink-soft);
@@ -283,8 +298,13 @@
 .wk-what {
   flex: 1 1 260px;
 }
+.wk-what span {
+  display: inline-block;
+  margin-inline-end: 1em;
+}
 .page-parent .note {
   margin: 0;
+  text-wrap: pretty;
 }
 .page-parent .tabs + .parent-child > .lead {
   margin: 14px 0 0;
@@ -318,6 +338,21 @@ body:has(.page-parent) {
   }
 }
 @media (max-width: 480px) {
+  .wk-words {
+    font-size: 0.95rem;
+  }
+  .wk-tables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wk-table table {
+    font-size: 0.8rem;
+  }
+  .wk-table thead th {
+    font-size: 0.74rem;
+  }
+  .wk-table :is(th, td) {
+    padding: 5px 3px;
+  }
   .wk-days i {
     display: none;
   }
@@ -338,4 +373,15 @@ body:has(.page-parent) {
   .wk-value {
     font-size: 1.45rem;
   }
+}
+
+.credits {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.credits b {
+  color: inherit;
 }
