@@ -1,12 +1,12 @@
 // 画面の切り替え。計算は各モジュールに任せ、ここでは状態の持ち回りだけを行う。
 import {
-  load,
-  save,
+  keeper,
   localDateStr,
   defaultState,
   STORAGE_KEY,
   BROKEN_KEY,
 } from "./state.js";
+import { coinsFor } from "./crane-link.js";
 import { t } from "./strings.js";
 import { h, clear } from "./ui/dom.js";
 import * as profiles from "./ui/profiles.js";
@@ -38,19 +38,19 @@ function safeStorage() {
 
 const storage = safeStorage();
 const root = document.getElementById("app");
-let state = load(storage);
+const record = keeper(storage);
 let profileId = null;
 let saveFailed = false;
 
 const ctx = {
   get state() {
-    return state;
+    return record.get();
   },
   get profileId() {
     return profileId;
   },
   profile() {
-    return state.profiles.find((p) => p.id === profileId);
+    return record.get().profiles.find((p) => p.id === profileId);
   },
   setProfile(id) {
     profileId = id;
@@ -59,8 +59,7 @@ const ctx = {
     return localDateStr();
   },
   commit(next) {
-    state = next;
-    saveFailed = !save(storage, state);
+    saveFailed = !record.set(next);
     if (saveFailed) showSaveWarning();
   },
   go(route, params = {}) {
@@ -98,6 +97,14 @@ function render(route, params) {
   // 曲：おうちの人のページでは 鳴らさない。問題を とく画面は、画面の ほうで えらぶ
   if (target !== play) music(target === parent ? null : "yama");
   target.mount(root, ctx, params);
+  shown.state = ctx.state; // この 記録で 作った 画面
+  shown.coins = coinsFor(storage, profileId);
+}
+
+// ホームを 開いたまま、日づけ・勉強の 記録・クレーンの コインが かわっていたら 作りなおす
+function renew() {
+  if (!shown.home || document.visibilityState !== "visible") return;
+  if (shown.day !== ctx.today() || shown.state !== ctx.state || shown.coins !== coinsFor(storage, profileId)) render("home", {});
 }
 
 // ホームを開いたまま日付が変わったら、もどってきたときにその日のクエストへ作り直す
@@ -112,7 +119,14 @@ document.addEventListener("visibilitychange", () => {
     checkedAt = Date.now();
     navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
   }
-  if (shown.home && shown.day !== ctx.today()) render("home", {});
+  renew();
+});
+window.addEventListener("storage", renew); // となりの 画面（iPadの 2つならべ）で かわった とき
+// 「もどる」で 前の ページが そのまま 生きかえった とき（クレーンから もどった とき など）：いまの 記録で 作りなおす
+window.addEventListener("pageshow", (e) => {
+  if (!e.persisted || shown.busy) return;
+  if (fresh) return location.reload();
+  render(ctx.profile() ? "home" : "profiles", {});
 });
 
 try {
@@ -125,7 +139,7 @@ try {
   } catch {
     /* 退避できなくても起動は続ける */
   }
-  state = defaultState();
+  record.restart(defaultState());
   profileId = null;
   render("profiles", {});
 }

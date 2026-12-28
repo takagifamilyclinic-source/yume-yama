@@ -1,6 +1,6 @@
 // キャッシュ優先の Service Worker。JS・データ・CSS を変えたら CACHE の版を上げる。
 // ASSETS は tests/sw-assets.test.mjs が「全ファイルが載っているか」を確かめる。
-const CACHE = "yume-yama-v1.1.1";
+const CACHE = "yume-yama-v1.2.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -173,82 +173,28 @@ const ASSETS = [
   "./assets/models/enemy-g3-shakai.glb",
   "./assets/models/hero-p1-1.glb",
   "./assets/models/hero-p2-1.glb",
+  "./crane/app.js",
+  "./crane/font-OFL.txt",
+  "./crane/font.woff2",
   "./crane/index.html",
-  "./crane/img/evo-akitan.webp",
-  "./crane/img/evo-bondenkun.webp",
-  "./crane/img/evo-chochinmaru.webp",
-  "./crane/img/evo-chokaigan.webp",
-  "./crane/img/evo-fubukimaru.webp",
-  "./crane/img/evo-hatahatan.webp",
-  "./crane/img/evo-iburin.webp",
-  "./crane/img/evo-inaniwan.webp",
-  "./crane/img/evo-kiritanpon.webp",
-  "./crane/img/evo-kokeshimaru.webp",
-  "./crane/img/evo-namahagen.webp",
-  "./crane/img/evo-nebutaro.webp",
-  "./crane/img/evo-ringoro.webp",
-  "./crane/img/evo-sakuranbou.webp",
-  "./crane/img/evo-shirakamin.webp",
-  "./crane/img/evo-tazukohime.webp",
-  "./crane/img/evo-yakisoban.webp",
-  "./crane/img/evo-yukibo.webp",
-  "./crane/img/evo-yukiusa.webp",
-  "./crane/img/evo-zundamaru.webp",
-  "./crane/img/mon-akitan.webp",
-  "./crane/img/mon-bondenkun.webp",
-  "./crane/img/mon-chochinmaru.webp",
-  "./crane/img/mon-chokaigan.webp",
-  "./crane/img/mon-fubukimaru.webp",
-  "./crane/img/mon-hatahatan.webp",
-  "./crane/img/mon-iburin.webp",
-  "./crane/img/mon-inaniwan.webp",
-  "./crane/img/mon-kiritanpon.webp",
-  "./crane/img/mon-kokeshimaru.webp",
-  "./crane/img/mon-namahagen.webp",
-  "./crane/img/mon-nebutaro.webp",
-  "./crane/img/mon-ringoro.webp",
-  "./crane/img/mon-sakuranbou.webp",
-  "./crane/img/mon-shirakamin.webp",
-  "./crane/img/mon-tazukohime.webp",
-  "./crane/img/mon-yakisoban.webp",
-  "./crane/img/mon-yukibo.webp",
-  "./crane/img/mon-yukiusa.webp",
-  "./crane/img/mon-zundamaru.webp",
-  "./crane/img/town-bench.webp",
-  "./crane/img/town-bicycle.webp",
-  "./crane/img/town-bridge.webp",
-  "./crane/img/town-busstop.webp",
-  "./crane/img/town-fence.webp",
-  "./crane/img/town-flowerbed.webp",
-  "./crane/img/town-house_farm.webp",
-  "./crane/img/town-house_flat.webp",
-  "./crane/img/town-house_gable.webp",
-  "./crane/img/town-house_kura.webp",
-  "./crane/img/town-house_shop.webp",
-  "./crane/img/town-iris.webp",
-  "./crane/img/town-keitruck.webp",
-  "./crane/img/town-kuro.webp",
-  "./crane/img/town-lamp.webp",
-  "./crane/img/town-lm_brewery.webp",
-  "./crane/img/town-lm_clinic.webp",
-  "./crane/img/town-lm_nursery.webp",
-  "./crane/img/town-lm_pharmacy.webp",
-  "./crane/img/town-lm_restaurant.webp",
-  "./crane/img/town-lm_school.webp",
-  "./crane/img/town-pole.webp",
-  "./crane/img/town-postbox.webp",
-  "./crane/img/town-scarecrow.webp",
-  "./crane/img/town-slide.webp",
-  "./crane/img/town-stones.webp",
-  "./crane/img/town-swing.webp",
-  "./crane/img/town-torii.webp",
-  "./crane/img/town-train.webp",
-  "./crane/img/town-tree_apple.webp",
-  "./crane/img/town-tree_pine.webp",
-  "./crane/img/town-tree_poplar.webp",
-  "./crane/img/town-tree_round.webp",
-  "./crane/img/town-tree_willow.webp",
-  "./crane/img/town-waterwheel.webp",
+  "./crane/style.css",
+  "./crane/img/e-animal.webp",
+  "./crane/img/e-capsule.webp",
+  "./crane/img/e-fruit.webp",
+  "./crane/img/e-jinta.webp",
+  "./crane/img/e-sea.webp",
+  "./crane/img/e-sweets.webp",
+  "./crane/img/e-tako.webp",
+  "./crane/img/e-tohoku.webp",
+  "./crane/img/e-town.webp",
+  "./crane/rittai/animal.kumi",
+  "./crane/rittai/fruit.kumi",
+  "./crane/rittai/jinta.kumi",
+  "./crane/rittai/sea.kumi",
+  "./crane/rittai/sweets.kumi",
+  "./crane/rittai/tako.kumi",
+  "./crane/rittai/tohoku.kumi",
+  "./crane/rittai/town.kumi",
 ];
 
 self.addEventListener("install", (event) => {
@@ -278,9 +224,12 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
-  if (new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  // 「crane/」のように フォルダで 開いた時は、その中の index.html を返す（ネットが無くても クレーンを開ける）
+  const key = url.pathname.endsWith("/") ? new URL("index.html", url).href : req;
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) => {
+    caches.match(key, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;
       return fetch(req).catch(() => {
         // オフラインで、キャッシュに無いもの。画面の移動なら入口を返す。

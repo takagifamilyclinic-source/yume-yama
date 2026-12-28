@@ -74,6 +74,14 @@
 - モデルの作り方：`python tools/model_src.py 名前`（白ふちを取る）→ `python tools/model-pipeline.py 名前`（Hugging Face の無料デモ TRELLIS → 軽量化）→ `node tools/turn.mjs 出力.png 名前`（四方から見て確かめる）。**平らなシール絵は板になる。** 敵は、立体に見える元絵を先に作る（Gemini で「soft vinyl toy figurine・three-quarter front view・plain white background」）。元絵は `docs/model-sources/`。
 - three.js の作り直しは `node tools/mk_three.cjs`（となりの crane-game の node_modules を借りる）。
 
+## クレーンゲーム（ごほうび・`crane/`）
+
+- となりの `crane-game` で組み立てた物を置いてある。**ここでは直さない。** 中身は `index.html`・`app.js`・`style.css`・字・台ごとの立体の箱（`rittai/*.kumi`）・一覧の絵（`img/e-*.webp`）。
+- 直すとき：`crane-game` で `npm test` → `node tools/kumu.cjs 版の番号` → できた `dist/` を `crane/` へ写す → `python3 tools/mk_sw.py 版の番号` → `npm test`。
+- 記録は `manmaru-crane-v1`（ゆめやまの記録は読むだけ）。景品の番号は変えない。変えると、集めた景品が消えて見える。
+- 同じ景品が2こ以上あるとき、あまり3こ（レアは5こ）で、まだ持っていない景品1つとかえられる。1こは必ずのこる。
+- `crane/img/` の `mon-`・`evo-`・`town-` は、1.1.1 までのクレーンの絵。前の版を開いたままの人のために置いてあり、1.3 で消す。
+
 ## 試す
 
 - Mac：`python3 -m http.server 8818 --bind 127.0.0.1` をこのフォルダで動かし、http://127.0.0.1:8818/ を開く。

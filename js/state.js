@@ -560,6 +560,45 @@ export function save(storage, state) {
     return false;
   }
 }
+// 記録の 持ちぬし。ほかの 画面（もう1つの タブ・「もどる」で 生きかえった 前の ページ）が 書いた 記録を、
+// つかう 前に かならず 読みなおす。古い 中身から 作った 記録で 上書きすると、そのあとの 勉強が 消えるため
+export function keeper(storage) {
+  const read = () => {
+    try {
+      return storage.getItem(STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  };
+  let state = load(storage);
+  let seen = read();
+  return {
+    get() {
+      const text = read();
+      if (typeof text === "string" && text !== seen) {
+        seen = text;
+        try {
+          state = migrate(JSON.parse(text)) ?? state;
+        } catch {
+          /* こわれた 中身には 合わせない。いまの 記録を つかう */
+        }
+      }
+      return state;
+    },
+    // 保存できたら true。できなくても、この 画面の 中では つづけられる
+    set(next) {
+      state = next;
+      const ok = save(storage, state);
+      if (ok) seen = read();
+      return ok;
+    },
+    // 保存しないで、この 画面の 中だけ 入れかえる
+    restart(next) {
+      state = next;
+      seen = read();
+    },
+  };
+}
 
 function withProfile(state, profileId, fn) {
   const next = clone(state);

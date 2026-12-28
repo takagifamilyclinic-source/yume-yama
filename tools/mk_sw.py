@@ -5,6 +5,9 @@ files = ["./", "./index.html", "./manifest.json"]
 for d in ("css", "js", "data", "assets", "crane"):
     for root, _, names in os.walk(d):
         for name in sorted(names):
+            # 1.1.1 までの クレーンの 絵。前の版を 開いたままの 人のために 置いてあるだけ（控えには 入れない）。1.3 で 消す
+            if d == "crane" and re.match(r"(mon|evo|town)-", name):
+                continue
             files.append("./" + os.path.join(root, name).replace(os.sep, "/"))
 s = io.open("sw.js", encoding="utf-8").read()
 a = s.index("const ASSETS = [")
