@@ -14,6 +14,15 @@ export const want3d = () => {
   }
 };
 
+// はじめの 画面で 待って いる 間に、山を 先に 作って おく（名前を おしたら すぐ 出る）
+export function warmField(ctx, subject) {
+  if (!want3d()) return;
+  const { nodes } = mapNodes(ctx.state.profiles[0], subject);
+  import("./map3d.js")
+    .then((m) => m.warmMountain(subject, nodes.map((n) => n.grade)))
+    .catch(() => {}); // 作れなければ、開いた ときに もう一度 ためす
+}
+
 let now = null; // {key, el, nodes, here, view, ready}
 const stood = new Map(); // 前に 主人公が いた マス（子・教科ごと）
 

@@ -1,7 +1,8 @@
 // 3Dの「おたちだい」：はじめの画面・ずかん・いしょうで、キャラを 立たせて 見せる。
 // 指で 回せる。けしきは たたかいの 舞台と 同じもの（学年ごとの 色）。
 import * as T from "../vendor/three-lite.js";
-import { THEMES, V, clamp, outBack, smooth, loadActor, makeActor, mat, starGeo, makeSparks, getRenderer } from "./world3d.js";
+import { THEMES, V, clamp, outBack, smooth, loadActor, makeActor, mat, starGeo, makeSparks, holdCanvas, makeDraw, prepare, getRenderer } from "./world3d.js";
+import { makePace } from "./pace.js";
 import { buildWorld } from "./battle3d.js";
 
 const STEP = 0.34; // 台の 高さ
@@ -235,7 +236,8 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
   let last = 0;
   let away = 0;
   let stopped = false;
-  let costs = [];
+  const draw = makeDraw(gfx, cam);
+  const pace = makePace(gfx);
   function stop() {
     if (stopped) return;
     stopped = true;
@@ -244,34 +246,32 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
   function frame(ms) {
     if (stopped) return;
     requestAnimationFrame(frame);
-    if (!el.isConnected || canvas.parentNode !== el) {
+    const had = canvas.parentNode === el;
+    if (!holdCanvas(gfx, el)) {
       away = away || ms;
       if (ms - away > 1500) stop();
       return;
     }
+    if (!had) w = 0; // ほかの 画面の 大きさに なって いる
     away = 0;
     const gap = ms - last;
-    if (gap < 14) return;
     const busy = drag || Math.abs(turn) > 0.05 || now - hopAt < 1 || cast.some((c) => now - c.at < 1) || now < 2;
-    if (!busy && gap < 30) return; // 待っている あいだは 30回にして、電池を もたせる
+    if (pace.skip(ms, gap, busy)) return;
     last = ms;
     fit();
     update(Math.min(0.05, gap / 1000));
-    r.render(set.scene, cam);
-    if (busy) costs.push(gap);
-    if (costs.length >= 40) {
-      const mid = costs.sort((a, b) => a - b)[20];
-      costs = [];
-      if (mid > 24 && gfx.ratio > 1) {
-        gfx.ratio = Math.max(1, gfx.ratio - 0.25);
-        w = 0;
-      } else if (mid > 30) set.sun.castShadow = false;
-    }
+    draw(set.scene, set.sun, { w, h: ht });
+    if (pace.drew(gap, busy)) w = 0; // 細かさが かわった
+  }
+  await prepare(gfx, set.scene, cam, set.sun);
+  if (!el.isConnected) {
+    stop();
+    return null;
   }
   el.prepend(canvas);
   fit();
   update(0.016);
-  r.render(set.scene, cam);
+  draw(set.scene, set.sun, { w, h: ht });
   requestAnimationFrame(frame);
 
   return {

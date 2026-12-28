@@ -291,15 +291,8 @@ export function mount(el, ctx) {
   const panel = questSection(ctx);
   const me = meCard(ctx);
   const side = h("div", { class: "hm-side" }, noteButton(ctx), craneButton(ctx));
-  const root = h(
-    "div",
-    { class: "world is-home" },
-    slot,
-    me,
-    side,
-    panel,
-    navBar(ctx, "home"),
-  );
+  const nav = navBar(ctx, "home");
+  const root = h("div", { class: "world is-home" }, slot, me, side, panel, nav);
   el.append(root);
   document.documentElement.classList.add("no-scroll");
 
@@ -308,8 +301,7 @@ export function mount(el, ctx) {
     const W = root.clientWidth;
     const H = root.clientHeight;
     const x = panel.offsetLeft;
-    const nav = 70;
-    if (x > W * 0.3) return { x: 0, y: 40, w: x, h: H - nav - 40 };
+    if (x > W * 0.3) return { x: 0, y: 40, w: x, h: H - 110 };
     const l = me.offsetLeft + me.offsetWidth;
     const r = side.offsetLeft;
     const bottom = panel.offsetTop;
@@ -317,6 +309,12 @@ export function mount(el, ctx) {
     const top = Math.max(me.offsetTop + me.offsetHeight, side.offsetTop + side.offsetHeight) - 24;
     return { x: 0, y: top, w: W, h: Math.max(110, bottom - top) };
   };
+  // 紙と 下の ボタンに かくれる 所（そこの 花や 木は 描かない。かどの まるみの 分だけ 内がわ）
+  const papers = () =>
+    [panel, nav].map((q) => {
+      const b = q.getBoundingClientRect();
+      return { x: b.x + 8, y: b.y + 8, w: b.width - 16, h: b.height - 16 };
+    });
   const seen = f.view;
   f.ready.then((v) => {
     if (!root.isConnected) return;
@@ -337,10 +335,15 @@ export function mount(el, ctx) {
     v.on.zone = null;
     v.frame(rect(), !seen);
     v.mode("home", !seen);
+    v.cover(papers());
     v.goTo(f.here, !seen);
     slot.addEventListener("click", () => v.hop());
   });
-  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => f.view?.frame(rect())) : null;
+  const again = () => {
+    f.view?.frame(rect());
+    f.view?.cover(papers());
+  };
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(again) : null;
   ro?.observe(root);
   ro?.observe(panel);
 }

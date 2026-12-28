@@ -1,6 +1,6 @@
 // キャッシュ優先の Service Worker。JS・データ・CSS を変えたら CACHE の版を上げる。
 // ASSETS は tests/sw-assets.test.mjs が「全ファイルが載っているか」を確かめる。
-const CACHE = "yume-yama-v1.2.0";
+const CACHE = "yume-yama-v1.2.1";
 const ASSETS = [
   "./",
   "./index.html",
@@ -43,6 +43,7 @@ const ASSETS = [
   "./js/ui/bgm.js",
   "./js/ui/bun-view.js",
   "./js/ui/common.js",
+  "./js/ui/crowd3d.js",
   "./js/ui/dom.js",
   "./js/ui/field.js",
   "./js/ui/fig-base.js",
@@ -59,6 +60,7 @@ const ASSETS = [
   "./js/ui/kanji-tiles.js",
   "./js/ui/map3d.js",
   "./js/ui/memo.js",
+  "./js/ui/pace.js",
   "./js/ui/pads.js",
   "./js/ui/parent.js",
   "./js/ui/pic.js",
@@ -197,15 +199,75 @@ const ASSETS = [
   "./crane/rittai/town.kumi",
 ];
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(ASSETS.map((u) => new Request(u, { cache: "reload" }))))
-      .then(() => self.skipWaiting()),
-  );
-});
+// ファイルの 中身の しるし（SHA-256 の はじめの 12文字。ASSETS と 同じ 順）
+const SUMS = [
+  "c84eb1874d51 c84eb1874d51 35060b751bb3 5d8df6a176f1 8639048d580f 77e29a2a189a 5b32d9c4e63f e2804d6bd131",
+  "2b775df8eb1e 5edb16b0e4c3 edca736cc6a2 8bbd8cac23db 07249fe4deef 9503261a9160 96e67b38155d fdd4ba358b85",
+  "2755e924d322 2e743cba0615 f9df901806e8 ad59621efb41 58eef1108fe3 4329473f511c 94133a579eb6 67194e242e18",
+  "7008996b22d3 3e86e2c93f05 1db19c240d52 0b31451c42be 578a84fdb7a1 e8b93370bf1b 3fbc29a9f5d1 0c0d15f3fe70",
+  "7342e8adf928 340f5a9222bc 2ff8ce25557d 609fdf280e5e 0640ecffcfbd 8165da72bb0b e2360f4e2d89 ebb4a53895a9",
+  "769821e3ab13 9953160ab1c7 036cd2935af9 dd5649b6c618 176647892a18 a909b657e040 0c0b8ea7eb9e 8ea5fcae820a",
+  "01ef8f7c92c5 4b0c92b92bbc d9fa25310696 02e37a1774dd 5e959053b136 a854616e1731 e0ee9ef88409 7cc6041212db",
+  "ba7dc7f99e14 0334aa712800 d105a9e720f0 aa4f62410909 bffcac3b01a5 e83a001ac676 18b31e18815c 284b27dab1c1",
+  "bbd64d1f1d9a ab59060e06fc a311f8230b59 e1211aed99ce 4159181a5a30 df4a5e47301a 0a1bab795df8 b306e41e9f7d",
+  "0ab3a785bc9a 5c0c60b99eb1 b08eb9e5e85d f0b0ad0ca30e 23d15381aaed 8a8bd9fcff7f 56920cd59ede ce29b1851cbc",
+  "ba36a526c25a f20bdefa4bb8 880a8ae6eecd 88194d83267e 2c8619eb9b26 34a9a51b823f 96182f964110 8f54f224844d",
+  "05dbeaaa09c7 f9e852484d8c 049354e3dd62 e324db34b076 52dd0a2ae6e3 d3b8e8137a1c 95b1fc317b56 7ce9f956c2f0",
+  "a2e9abf2959b 98ef070d5ffb 37357de180ae 8e7e69653be4 af1146dc2fb7 c4945ccf4e46 b5ca6668102f 0af3e002ac49",
+  "7c89471e2ee1 1270d77d7a61 4a8386dbf52c 8eaf4d0aec68 04265b9d0f90 09b8b82a8142 a6620f5fbb0d 1e553596bbf3",
+  "d19784de441f ad6662c574ce 29f1b9daa782 e849c7771589 ef7a7a9a65ee 5283a7c54ce6 40e219f3e677 0b189ce6dd3e",
+  "0a85b52f6e70 46f1e3aa5804 2af57af6087d 8796bd9b90a2 a672adb47bca a76c5d91d313 47fc32d2d41e f7e1cd96681f",
+  "5e66b35a0898 86a9cd829a6f 89a73b809555 a12e20dbe432 343069259ae8 48aa28b2a8a9 c0e60c1f691e b4c2c6f868ff",
+  "25b9d77cdc6b fa06a09a2ca8 f63fc70ff2c1 f47b295a5813 6de1026a2367 6a7f2c35c232 3b5d357ee853 36a704eefaa8",
+  "1e3d08d54339 933ac7f44b53 6558e20aa5ee 779a55ec7c1a b84548504726 a6c67feaae2d 4dbf727b1632 02be34fb3ff5",
+  "390f7349e80b 3064f4cd2ed1 bea573a7efe6 ba8af0b2fe75 9faaf879c9cc bf93110177e8 6aa57fcd5d19 3c0fb50778cb",
+  "3519fced9af6 7b480c1822d4 d96a4acd44ac 983922e8e632 36204ef66764 08370d3cbca0 434b3c552ce6 e095ff3c74ac",
+  "5d30d46e6231 d0041665a5f8 9d762ca64949 3b44cc19244c cea76b17c7c5 882a4e7a50f4 2a20cf7ce190 231957dfb355",
+  "c3927d8ed001 a9c6a3be2212 d29c6ed2c149 7bb3d7c10ac2 e7cdd6d7037b 159c9699eb3e 1b996b972d80 2ad6c60df8f8",
+  "ae05cb3616ac e79a6e5b0b94 1262817afcca c21cc3217395 844fb8781126 0ca5138ac253 5eb7e72826ab 52ec3236da3f",
+  "71dc8b44f037 de7cce9e2a95 c83dc7b48bc2",
+].join(" ").split(" ");
 
+// 新しい版が 出ても、中身が かわった ファイルだけを ネットから 取る。同じ ものは 手元の 控えから うつす
+// （ぜんぶ 取り直すと 16MB。更新の すぐ あと、iPhone で 重く なっていた）
+const sumOf = async (res) => {
+  const d = await crypto.subtle.digest("SHA-256", await res.arrayBuffer());
+  return [...new Uint8Array(d).slice(0, 6)].map((x) => x.toString(16).padStart(2, "0")).join("");
+};
+async function fill() {
+  // 前に とちゅうで 切れた のこりは 捨てて、はじめから（Safari では、つづきから 入れると 前の 分が 消える）
+  await caches.delete(CACHE);
+  const places = [];
+  for (const k of await caches.keys()) if (k.startsWith("yume-yama-")) places.push(await caches.open(k));
+  const next = await caches.open(CACHE);
+  const rest = ASSETS.map((u, i) => [u, SUMS[i]]);
+  const have = async (u, sum) => {
+    for (const c of places) {
+      const hit = await c.match(u);
+      if (!hit || (await sumOf(hit.clone())) !== sum) continue;
+      await next.put(u, hit);
+      return true;
+    }
+    return false;
+  };
+  const work = async () => {
+    for (let q = rest.shift(); q; q = rest.shift()) {
+      if (await have(...q)) continue;
+      const res = await fetch(new Request(q[0], { cache: "reload" }));
+      // 中身が ちがう（配る側の 控えが まだ 古い）時は、入れずに 止める。新旧が まざると 開けなく なる。今の版の まま、次に 開いた時に やり直す
+      if (!res.ok || (await sumOf(res.clone())) !== q[1]) throw new Error(`${q[0]} ${res.status}`);
+      await next.put(q[0], res);
+    }
+  };
+  // 4本ずつ。いちどに 取りに 行くと、その間 ゲームが 重く なる
+  await Promise.all([work(), work(), work(), work()]);
+  // ぜんぶ そろったのを 数えてから、新しい版に 入れかえる
+  if ((await next.keys()).length !== ASSETS.length) throw new Error("そろって いない");
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(fill().then(() => self.skipWaiting()));
+});
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches

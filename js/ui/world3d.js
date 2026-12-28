@@ -1,5 +1,6 @@
 // 3Dの けしき（たたかい・山の地図）で 共通に使う 道具：キャラの読みこみ・材料・星の粒・描く道具。
 import * as T from "../vendor/three-lite.js";
+import { freshPace } from "./pace.js";
 
 // 立体のモデル（assets/models/<名前>.glb）がある絵。無い絵は、切り絵の板を立てる。
 const MODELS = new Set([
@@ -90,44 +91,69 @@ const pictures = new T.TextureLoader();
 
 // 面を へらした モデルは 絵の つぎ目で 法線が 切れ、顔が かくかくする。
 // 同じ場所に ある 面の 向きを 平均して なめらかにする（70度より 折れている 所は 角のまま）
-function soften(geo) {
+export function soften(geo) {
   const p = geo.attributes.position;
   const ix = geo.index;
   const n = ix ? ix.count : p.count;
-  const at = (i) => (ix ? ix.getX(i) : i);
   geo.computeBoundingBox();
-  const s = geo.boundingBox.getSize(V(0, 0, 0));
-  const unit = 4000 / Math.max(s.x, s.y, s.z);
-  const spot = new Map();
-  const keyOf = (i) =>
-    `${Math.round(p.getX(i) * unit)},${Math.round(p.getY(i) * unit)},${Math.round(p.getZ(i) * unit)}`;
+  const { min, max } = geo.boundingBox;
+  const unit = 4000 / Math.max(max.x - min.x, max.y - min.y, max.z - min.z);
+  const pos = new Float64Array(p.count * 3);
+  for (let v = 0; v < p.count; v++) {
+    pos[v * 3] = p.getX(v);
+    pos[v * 3 + 1] = p.getY(v);
+    pos[v * 3 + 2] = p.getZ(v);
+  }
+  // 同じ 場所の 点に 同じ 番号を つける
+  const low = [min.x, min.y, min.z].map((x) => Math.round(x * unit));
+  const spot = new Int32Array(p.count);
+  const numbers = new Map();
+  for (let v = 0; v < p.count; v++) {
+    let key = 0;
+    for (let k = 0; k < 3; k++) key = key * 4099 + Math.round(pos[v * 3 + k] * unit) - low[k];
+    let id = numbers.get(key);
+    if (id === undefined) numbers.set(key, (id = numbers.size));
+    spot[v] = id;
+  }
+  // 面の 向き（長さ＝面の 広さ）と、場所ごとの 面の ならび
+  const faces = Math.floor(n / 3);
+  const f = new Float64Array(faces * 3);
+  const long = new Float64Array(faces);
   const own = new Float32Array(p.count * 3);
-  const a = V(0, 0, 0);
-  const b = V(0, 0, 0);
-  const c = V(0, 0, 0);
-  for (let i = 0; i < n; i += 3) {
-    const t = [at(i), at(i + 1), at(i + 2)];
-    a.fromBufferAttribute(p, t[0]);
-    b.fromBufferAttribute(p, t[1]).sub(a);
-    c.fromBufferAttribute(p, t[2]).sub(a);
-    const f = b.clone().cross(c); // 長さ＝面の 広さ
-    if (!(f.lengthSq() > 0)) continue;
-    for (const v of t) {
-      own[v * 3] += f.x;
-      own[v * 3 + 1] += f.y;
-      own[v * 3 + 2] += f.z;
-      const k = keyOf(v);
-      if (!spot.has(k)) spot.set(k, []);
-      spot.get(k).push(f);
+  const from = new Int32Array(numbers.size + 1);
+  const at = (i) => (ix ? ix.getX(i) : i);
+  for (let i = 0; i < faces; i++) {
+    const [a, b, c] = [at(i * 3) * 3, at(i * 3 + 1) * 3, at(i * 3 + 2) * 3];
+    const [ux, uy, uz] = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]];
+    const [vx, vy, vz] = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]];
+    f[i * 3] = uy * vz - uz * vy;
+    f[i * 3 + 1] = uz * vx - ux * vz;
+    f[i * 3 + 2] = ux * vy - uy * vx;
+    long[i] = Math.hypot(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]);
+    if (!(long[i] > 0)) continue;
+    for (const v of [a, b, c]) {
+      for (let k = 0; k < 3; k++) own[v + k] += f[i * 3 + k];
+      from[spot[v / 3] + 1] += 1;
     }
   }
+  for (let s = 0; s < numbers.size; s++) from[s + 1] += from[s];
+  const list = new Int32Array(from[numbers.size]);
+  const put = from.slice();
+  for (let i = 0; i < faces; i++) if (long[i] > 0) for (let k = 0; k < 3; k++) list[put[spot[at(i * 3 + k)]]++] = i;
   const out = new Float32Array(p.count * 3);
   for (let v = 0; v < p.count; v++) {
-    a.set(own[v * 3], own[v * 3 + 1], own[v * 3 + 2]).normalize();
-    b.set(0, 0, 0);
-    for (const f of spot.get(keyOf(v)) ?? []) if (f.dot(a) > 0.34 * f.length()) b.add(f);
-    (b.lengthSq() > 0 ? b : b.set(0, 1, 0)).normalize();
-    out.set([b.x, b.y, b.z], v * 3);
+    const [x, y, z] = [own[v * 3], own[v * 3 + 1], own[v * 3 + 2]];
+    const l = Math.hypot(x, y, z) || 1;
+    let [bx, by, bz] = [0, 0, 0];
+    for (let q = from[spot[v]]; q < from[spot[v] + 1]; q++) {
+      const i = list[q];
+      if ((f[i * 3] * x + f[i * 3 + 1] * y + f[i * 3 + 2] * z) / l <= 0.34 * long[i]) continue;
+      bx += f[i * 3];
+      by += f[i * 3 + 1];
+      bz += f[i * 3 + 2];
+    }
+    const m = Math.hypot(bx, by, bz);
+    out.set(m > 0 ? [bx / m, by / m, bz / m] : [0, 1, 0], v * 3);
   }
   geo.setAttribute("normal", new T.BufferAttribute(out, 3));
 }
@@ -284,8 +310,9 @@ export function makeSparks(scene, max = 150) {
   mesh.frustumCulled = false;
   const list = Array.from({ length: max }, () => ({ life: 0 }));
   const o = new T.Object3D();
-  const c = new T.Color();
-  for (let i = 0; i < max; i++) mesh.setColorAt(i, c.set("#ffffff"));
+  for (let i = 0; i < max; i++) mesh.setColorAt(i, (list[i].tint = new T.Color("#ffffff")));
+  mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+  mesh.visible = false;
   scene.add(mesh);
   let next = 0;
   return {
@@ -304,8 +331,7 @@ export function makeSparks(scene, max = 150) {
         grav,
         spin: Math.random() * 6,
       });
-      mesh.setColorAt(next, c.set(color));
-      mesh.instanceColor.needsUpdate = true;
+      s.tint.set(color);
       next = (next + 1) % max;
     },
     burst(p, count, speed, colors, size = 0.13) {
@@ -322,30 +348,33 @@ export function makeSparks(scene, max = 150) {
         );
       }
     },
+    // 生きて いる 粒だけを 前に つめて 描く
     step(dt) {
-      for (let i = 0; i < max; i++) {
-        const s = list[i];
-        if (s.life > 0) {
-          s.life -= dt;
-          s.vy -= s.grav * dt;
-          s.x += s.vx * dt;
-          s.y += s.vy * dt;
-          s.z += s.vz * dt;
-          if (s.y < 0.05 && s.vy < 0 && s.grav > 0) {
-            s.y = 0.05;
-            s.vy *= -0.45;
-          }
-          s.spin += dt * 7;
+      let n = 0;
+      for (const s of list) {
+        if (!(s.life > 0)) continue;
+        s.life -= dt;
+        if (s.life <= 0) continue;
+        s.vy -= s.grav * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.z += s.vz * dt;
+        if (s.y < 0.05 && s.vy < 0 && s.grav > 0) {
+          s.y = 0.05;
+          s.vy *= -0.45;
         }
-        const k =
-          s.life > 0 ? s.size * Math.min(1, (s.life / s.full) * 2.2) : 0;
-        o.position.set(s.x ?? 0, s.y ?? -9, s.z ?? 0);
-        o.rotation.set(0, s.spin ?? 0, (s.spin ?? 0) * 0.7);
-        o.scale.setScalar(Math.max(0.0001, k));
+        s.spin += dt * 7;
+        o.position.set(s.x, s.y, s.z);
+        o.rotation.set(0, s.spin, s.spin * 0.7);
+        o.scale.setScalar(Math.max(0.0001, s.size * Math.min(1, (s.life / s.full) * 2.2)));
         o.updateMatrix();
-        mesh.setMatrixAt(i, o.matrix);
+        mesh.setMatrixAt(n, o.matrix);
+        mesh.setColorAt(n, s.tint);
+        n += 1;
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      mesh.count = n;
+      mesh.visible = n > 0;
+      if (n) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
     },
   };
 }
@@ -366,6 +395,57 @@ export function getRenderer() {
   r.outputColorSpace = T.SRGBColorSpace;
   r.shadowMap.enabled = true;
   r.shadowMap.type = T.PCFSoftShadowMap;
-  shared = { r, canvas, ratio: Math.min(1.5, window.devicePixelRatio || 1) };
+  r.shadowMap.autoUpdate = false; // 影は makeDraw が 決めて 描く
+  r.debug.checkShaderErrors = false; // 出来ばえを たずねる たびに 止まるので、たずねない
+  shared = { r, canvas, ...freshPace(Math.min(1.5, window.devicePixelRatio || 1)) };
+  for (const k of ["pointerdown", "keydown"])
+    window.addEventListener(k, () => (shared.touched = performance.now()), { capture: true, passive: true });
   return shared;
+}
+
+// 絵の 板（canvas）は 1まいだけ。いま 画面に 出て いる けしきが 持つ。返り値 … この コマを 描いて よいか
+// （画面を すばやく 行き来すると、もう 見えない けしきが 板を 持ったままに なる。見えて いる ほうが 取りもどす）
+export function holdCanvas({ canvas }, el) {
+  if (!el.isConnected) return false;
+  if (canvas.parentNode !== el) {
+    if (canvas.isConnected) return false;
+    el.prepend(canvas);
+  }
+  return true;
+}
+
+// 描く 前の したく：光や 影の 計算の しかた（シェーダー）を、画面を 止めずに 先に 作って おく。
+// いちど 作った ものは 捨てない。画面を 行き来する たびに 作り直すと、そのたびに 引っかかる。
+const kept = new Set();
+export async function prepare(gfx, scene, cam, lamp) {
+  lamp.castShadow = gfx.shade;
+  const made = gfx.r.compileAsync(scene, cam);
+  for (const p of gfx.r.info.programs)
+    if (!kept.has(p)) {
+      kept.add(p);
+      p.usedTimes += 1; // three.js は、使う 材料が 0に なった ものを 捨てる。1つ 多く 数えて おく
+    }
+  await Promise.race([made, new Promise((ok) => setTimeout(ok, 5000))]);
+}
+
+// 1コマ 描く。影は 1秒に 30回まで 描きなおす（見分けは つかない）
+//   lamp … 影を つくる 光　　screen … {w, h, covers: 上に のって いる 紙の まど}（crowd3d.js が、見えない 飾りを はぶく）
+export function makeDraw(gfx, cam) {
+  let shadeAt = -99;
+  let last = null;
+  return (scene, lamp, screen) => {
+    if (lamp.castShadow !== gfx.shade) lamp.castShadow = gfx.shade;
+    cam.updateMatrixWorld();
+    for (const c of scene.userData.crowds ?? []) c.look(cam, lamp, screen);
+    const now = performance.now();
+    if (scene !== last || now - shadeAt > 24) {
+      gfx.r.shadowMap.needsUpdate = true;
+      shadeAt = now;
+      last = scene;
+    }
+    // いまの three.js（r170）は、影を 描かない コマでは、形が 消されて いても 送り直さない。コマの 数を 先に 1つ 進めて、
+    // かならず たしかめさせる（しないと、ほかの 画面が 片づけた 形を 使う 主人公が、消えたままに なる）
+    gfx.r.info.render.frame += 1;
+    gfx.r.render(scene, cam);
+  };
 }

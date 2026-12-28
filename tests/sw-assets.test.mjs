@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,4 +86,75 @@ test("フォルダで 開いた時は、中の index.html を 控えから 返�
   assert.equal(await ask(""), "index.html");
   assert.equal(await ask("crane/app.js?v=1"), "crane/app.js");
   assert.equal(await ask("crane/rittai/animal.kumi?v=1"), "crane/rittai/animal.kumi");
+});
+
+// ---- 新しい版が 出た時：かわった ファイルだけを ネットから 取る ----
+const names = [...sw.matchAll(/^ {2}"\.\/([^"]*)",$/gm)].map((m) => m[1]);
+const bytes = (rel) => readFileSync(join(root, rel || "index.html"));
+const sums = sw.slice(sw.indexOf("const SUMS = ["), sw.indexOf("].join")).match(/[0-9a-f]{12}/g);
+
+test("SUMS が 今の ファイルの 中身と 合って いる（ちがう時は python3 tools/mk_sw.py を かける）", () => {
+  assert.equal(sums.length, names.length);
+  names.forEach((rel, i) => assert.equal(sums[i], createHash("sha256").update(bytes(rel)).digest("hex").slice(0, 12), `${rel} の しるしが 古い`));
+});
+
+// 控え（caches）と ネットの まねを して、install を 1回 うごかす
+async function install(boxes, net, lose = null) {
+  const asked = [];
+  const on = {};
+  const open = async (k) => {
+    if (!boxes.has(k)) boxes.set(k, new Map());
+    const box = boxes.get(k);
+    return { match: async (u) => (box.has(u) ? new Response(box.get(u)) : undefined), put: async (u, res) => { const b = Buffer.from(await res.arrayBuffer()); if (u !== lose) box.set(u, b); }, keys: async () => [...box.keys()] };
+  };
+  let skipped = false;
+  const self = { addEventListener: (k, f) => (on[k] = f), skipWaiting: async () => void (skipped = true) };
+  const caches = { open, keys: async () => [...boxes.keys()], delete: async (k) => boxes.delete(k) };
+  const fetch = async ({ url }) => (asked.push(url), net(url));
+  class Request { constructor(url) { this.url = url; } }
+  new Function("self", "caches", "fetch", "Request", "Response", sw)(self, caches, fetch, Request, Response);
+  let wait;
+  on.install({ waitUntil: (p) => (wait = p) });
+  const ok = await wait.then(() => true, () => false);
+  return { ok, asked, skipped };
+}
+const NEW = sw.match(/const CACHE = "([^"]+)"/)[1];
+const real = (u) => new Response(bytes(u.slice(2)));
+const old = () => new Map(names.map((rel) => [`./${rel}`, bytes(rel)]));
+
+test("新しい版：かわった ファイルだけ 取りに 行き、のこりは 手元から うつす", async () => {
+  const before = old();
+  before.set("./js/app.js", Buffer.from("前の版の app.js"));
+  before.delete("./js/ui/pace.js"); // 新しく ふえた ファイル
+  const boxes = new Map([["yume-yama-v0.0.1", before], ["ほかの アプリの 控え", new Map([["./js/app.js", Buffer.from("x")]])]]);
+  const got = await install(boxes, real);
+  assert.deepEqual([got.ok, got.skipped], [true, true]);
+  assert.deepEqual(got.asked.sort(), ["./js/app.js", "./js/ui/pace.js"]);
+  assert.equal(boxes.get(NEW).size, names.length);
+  for (const rel of names) assert.ok(boxes.get(NEW).get(`./${rel}`).equals(bytes(rel)), rel);
+  assert.equal(before.get("./js/app.js").toString(), "前の版の app.js"); // 前の版の 控えは さわらない
+});
+
+test("新しい版：とちゅうで 切れたら 入れかえない。次は、のこりを 捨てて はじめから", async () => {
+  const boxes = new Map([["yume-yama-v0.0.1", old()]]);
+  boxes.get("yume-yama-v0.0.1").delete("./js/state.js");
+  const first = await install(boxes, async () => { throw new Error("切れた"); });
+  assert.deepEqual([first.ok, first.skipped], [false, false]);
+  assert.equal(boxes.get("yume-yama-v0.0.1").size, names.length - 1); // 今の版は そのまま 使える
+  boxes.get(NEW).set("./むかしの ファイル", Buffer.from("x"));
+  const second = await install(boxes, real);
+  assert.deepEqual([second.ok, second.asked], [true, ["./js/state.js"]]);
+  assert.deepEqual([...boxes.get(NEW).keys()].sort(), names.map((rel) => `./${rel}`).sort());
+});
+
+test("新しい版：1つでも 入って いなければ 入れかえない", async () => {
+  const got = await install(new Map(), real, "./js/app.js");
+  assert.deepEqual([got.ok, got.skipped], [false, false]);
+});
+
+test("新しい版：古い 中身や 404 が 届いたら 入れかえない（新旧を まぜない）", async () => {
+  for (const bad of [() => new Response("1つ前の 中身"), () => new Response("", { status: 404 })]) {
+    const got = await install(new Map([["yume-yama-v0.0.1", new Map()]]), async (u) => (u === "./js/trail.js" ? bad() : real(u)));
+    assert.deepEqual([got.ok, got.skipped], [false, false]);
+  }
 });

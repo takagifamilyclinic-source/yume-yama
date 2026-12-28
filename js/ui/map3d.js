@@ -13,15 +13,20 @@ import {
   loadActor,
   makeActor,
   mat,
-  many,
+  holdCanvas,
+  makeDraw,
+  prepare,
   starGeo,
   makeSparks,
   getRenderer,
 } from "./world3d.js";
+import { makePace } from "./pace.js";
+import { LOOKS, fuse, makeCrowd, roundBall } from "./crowd3d.js";
 
 const TAU = Math.PI * 2;
 const wrap = (a) => a - TAU * Math.round(a / TAU);
 const mixN = (a, b, k) => a + (b - a) * k;
+const clampN = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const ROCK = { 1: "#d3b48c", 2: "#d8a98e", 3: "#a898c8", 4: "#c48c62", 5: "#8aa4d6", 6: "#b49bdc" };
 const STONE = {
   none: "#fff3d6",
@@ -37,6 +42,7 @@ const STAR = { bronze: "#d2803c", silver: "#c3d2e4", gold: "#ffc21f", mastered: 
 
 // ---- 山（学年の 区切りが 同じなら 使い回す） ----
 const mountains = new Map();
+const mountainKey = (key, grades) => `${key}:${grades.join("")}`;
 function mountainFor(key, grades) {
   if (mountains.has(key)) return mountains.get(key);
   // 古いものは 片づける（2つまで 持つ）
@@ -356,7 +362,7 @@ function buildMountain(grades) {
   // ---- 木・花・石・家（道に 沿って。学年ごとに 顔ぶれを かえる）
   const trunks = [];
   const puffs = [];
-  const petals = [];
+  const flowers = [];
   const hearts = [];
   const stones = [];
   const posts = [];
@@ -385,19 +391,8 @@ function buildMountain(grades) {
   };
   const flower = (x, y, z, k) => {
     const tint = one(["#ffffff", "#ff8fb8", "#ffd84f", "#b79cff", "#ff9b6a"]);
-    hearts.push({ x, y: y + 0.17, z, s: k * 0.9, c: "#ffc93c" });
-    for (let i = 0; i < 5; i++) {
-      const b = (i / 5) * TAU;
-      petals.push({
-        x: x + Math.cos(b) * k * 1.2,
-        y: y + 0.15,
-        z: z + Math.sin(b) * k * 1.2,
-        sx: k,
-        sy: k * 0.45,
-        sz: k,
-        c: tint,
-      });
-    }
+    hearts.push({ x, y: y + 0.17, z, s: k * 0.9 });
+    flowers.push({ x, y: y + 0.15, z, s: k, c: tint });
   };
   // 立てふだの 前には 木を おかない
   const signs = [[Math.max(0.12, trail.stops[0] - 1.5 / trail.base), grades[0]], ...cuts.map((c) => [c.a, c.to])];
@@ -467,34 +462,41 @@ function buildMountain(grades) {
     house(r * Math.sin(a), 0, r * Math.cos(a), 0.95 + (i % 3) * 0.12, a, THEMES[grades[0]].roof[i % 2]);
   });
 
-  const ball = new T.SphereGeometry(1, 8, 6);
-  many(scene, new T.IcosahedronGeometry(1, 1), mat("#ffffff", { roughness: 0.95, flatShading: true }), boulders, true);
-  many(scene, new T.ConeGeometry(1, 1, 5), mat("#ffffff"), drips);
+  // 飾りの「ます」：山の まわりを 10度ずつ・道の 1周を 上下 2つに。島の 上は 内がわと 外がわ
+  const cellOf = (p) => {
+    const turn = (((Math.atan2(p.x, p.z) / TAU) % 1) + 1) % 1;
+    const far = Math.hypot(p.x, p.z) - trail.base;
+    const level = p.y < 3.4 && far > LIP + 1.7 ? (far > 7.4 ? 30 : 29) : clampN(Math.floor((p.y / TRAIL.RISE - turn) * 2 + 0.1), -2, 28) + 2;
+    return Math.floor(turn * 36) * 40 + level;
+  };
+  const crowd = makeCrowd(scene, cellOf, { hidden: trail.behind });
+  crowd.add(roundBall(1), mat("#ffffff", { roughness: 0.95, flatShading: true }), boulders, true);
+  crowd.add(new T.ConeGeometry(1, 1, 5), mat("#ffffff"), drips);
   if (vines.length) {
-    many(scene, ball, mat("#ffffff"), vines);
-    many(scene, ball, mat("#ffffff"), blooms);
+    crowd.add(LOOKS.pebble(), mat("#ffffff"), vines);
+    crowd.add(LOOKS.pebble(), mat("#ffffff"), blooms);
   }
-  many(scene, new T.CylinderGeometry(0.13, 0.21, 1.2, 7), mat("#9a6a44"), trunks, false);
-  many(scene, new T.IcosahedronGeometry(1, 2), mat("#ffffff"), puffs, true);
-  many(scene, ball, mat("#ffffff"), petals);
-  many(scene, ball, mat("#ffffff"), hearts);
-  many(scene, ball, mat("#ffffff"), stones);
-  many(scene, new T.CylinderGeometry(1, 1.06, 1.7, 16), mat("#fff3da"), walls, true);
-  many(scene, new T.ConeGeometry(1.45, 1.6, 18), mat("#ffffff"), roofs, true);
-  many(scene, new T.CapsuleGeometry(0.26, 0.42, 3, 8), mat("#8a5a36"), doors);
+  crowd.add(new T.CylinderGeometry(0.13, 0.21, 1.2, 7), mat("#9a6a44"), trunks, false);
+  crowd.add(LOOKS.puff(), mat("#ffffff"), puffs, true);
+  crowd.add(LOOKS.petals(), mat("#ffffff"), flowers);
+  crowd.add(LOOKS.heart(), mat("#ffc93c"), hearts);
+  crowd.add(LOOKS.pebble(), mat("#ffffff"), stones);
+  crowd.add(new T.CylinderGeometry(1, 1.06, 1.7, 16), mat("#fff3da"), walls, true);
+  crowd.add(new T.ConeGeometry(1.45, 1.6, 18), mat("#ffffff"), roofs, true);
+  crowd.add(new T.CapsuleGeometry(0.26, 0.42, 3, 8), mat("#8a5a36"), doors);
   if (posts.length) {
-    many(scene, new T.CylinderGeometry(0.07, 0.08, 0.5, 6), mat("#b9824f"), posts);
-    many(scene, new T.BoxGeometry(1, 0.07, 0.05), mat("#c9935e"), rails);
+    crowd.add(new T.CylinderGeometry(0.07, 0.08, 0.5, 6), mat("#b9824f"), posts);
+    crowd.add(new T.BoxGeometry(1, 0.07, 0.05), mat("#c9935e"), rails);
   }
   if (stems.length) {
-    many(scene, new T.CylinderGeometry(0.28, 0.36, 1, 10), mat("#fff3da"), stems);
-    many(scene, new T.SphereGeometry(0.85, 16, 8, 0, TAU, 0, Math.PI / 2), mat("#ffffff", { side: T.DoubleSide }), caps, true);
+    crowd.add(new T.CylinderGeometry(0.28, 0.36, 1, 10), mat("#fff3da"), stems);
+    crowd.add(new T.SphereGeometry(0.85, 16, 8, 0, TAU, 0, Math.PI / 2), mat("#ffffff", { side: T.DoubleSide }), caps, true);
   }
   if (gems.length)
-    many(scene, new T.IcosahedronGeometry(1, 0), mat("#ffffff", { roughness: 0.15, emissive: "#6f8fe0", emissiveIntensity: 0.35, flatShading: true }), gems);
+    crowd.add(roundBall(0), mat("#ffffff", { roughness: 0.15, emissive: "#6f8fe0", emissiveIntensity: 0.35, flatShading: true }), gems);
   if (lamps.length) {
-    many(scene, new T.CylinderGeometry(0.05, 0.06, 1.1, 6), mat("#7b4a2a"), lampPosts);
-    many(scene, new T.CylinderGeometry(0.2, 0.2, 0.36, 10), mat("#ff8a4a", { emissive: "#ff8a3a", emissiveIntensity: 0.9 }), lamps);
+    crowd.add(new T.CylinderGeometry(0.05, 0.06, 1.1, 6), mat("#7b4a2a"), lampPosts);
+    crowd.add(new T.CylinderGeometry(0.2, 0.2, 0.36, 10), mat("#ff8a4a", { emissive: "#ff8a3a", emissiveIntensity: 0.9 }), lamps);
   }
 
   // ---- 船つき場から ふもとまでの 道と 小舟
@@ -674,15 +676,14 @@ function buildMountain(grades) {
   // ---- 雲・小さな島・気球（カメラの 前に 来たら 小さくなって 消える）
   const cloudMat = new T.MeshStandardMaterial({ color: "#ffffff", roughness: 1, emissive: "#ffffff", emissiveIntensity: 0.4 });
   const floaters = [];
-  const cloudBall = new T.IcosahedronGeometry(1, 2);
+  const cloudBall = roundBall(2);
   for (let i = 0; i < 26; i++) {
-    const g = new T.Group();
+    const balls = [];
     for (let k = 0; k < 4; k++) {
-      const b = new T.Mesh(cloudBall, cloudMat);
-      b.position.set((k - 1.5) * 1.5, Math.sin(k * 2.1) * 0.35, rnd() * 0.8);
-      b.scale.setScalar(1.1 + (k === 1 ? 0.7 : 0) + rnd() * 0.4);
-      g.add(b);
+      const z = rnd() * 0.8;
+      balls.push({ x: (k - 1.5) * 1.5, y: Math.sin(k * 2.1) * 0.35, z, s: 1.1 + (k === 1 ? 0.7 : 0) + rnd() * 0.4 });
     }
+    const g = new T.Mesh(fuse(cloudBall, balls), cloudMat);
     const low = i < 16; // 低い雲は「雲の海」：高く 登ると 下に 見える
     floaters.push({
       g,
@@ -764,6 +765,7 @@ function buildMountain(grades) {
     scene,
     trail,
     zone,
+    cellOf,
     // カメラの 向き phi に 合わせて、光と 雲を 動かす
     step(t, phi, focus) {
       for (const f of moving) f(t);
@@ -785,6 +787,12 @@ function buildMountain(grades) {
   };
 }
 
+// 山だけ 先に 作って おく（はじめの 画面で 待って いる 間に よぶ）
+export async function warmMountain(key, grades) {
+  const { scene, sun } = mountainFor(mountainKey(key, grades), grades);
+  await prepare(getRenderer(), scene, new T.PerspectiveCamera(), sun);
+}
+
 // ---- 画面 ----
 // nodes … [{kind:"unit"|"gate", grade, badge, label, date, boss:[絵の候補]}]、here … 主人公の マス
 export async function createMapView(el, { key, names, nodes, here }) {
@@ -797,7 +805,8 @@ export async function createMapView(el, { key, names, nodes, here }) {
   if (!heroSrc) return null;
   const gfx = getRenderer();
   const { r, canvas } = gfx;
-  const world = mountainFor(`${key}:${nodes.map((n) => n.grade).join("")}`, nodes.map((n) => n.grade));
+  const grades = nodes.map((n) => n.grade);
+  const world = mountainFor(mountainKey(key, grades), grades);
   const { scene, trail } = world;
   const mine = new T.Group(); // この画面だけの もの（マス・主人公・ぬし）
   scene.add(mine);
@@ -808,10 +817,10 @@ export async function createMapView(el, { key, names, nodes, here }) {
     const big = n.kind === "gate";
     return { x: q.x, y: q.y + (big ? 0.16 : 0.12), z: q.z, sx: big ? 1.5 : 1, sy: big ? 1.35 : 1, sz: big ? 1.5 : 1, c: big ? (n.date ? "#ffd64f" : "#f1b7ff") : STONE[n.badge] };
   });
-  many(mine, new T.CylinderGeometry(0.62, 0.7, 0.24, 26), mat("#ffffff", { roughness: 0.5 }), discs, true);
-  many(
-    mine,
-    new T.TorusGeometry(0.64, 0.075, 8, 30),
+  const crowd = makeCrowd(scene, world.cellOf, { hidden: trail.behind, parent: mine });
+  crowd.add(new T.CylinderGeometry(0.62, 0.7, 0.24, 26), mat("#ffffff", { roughness: 0.5 }), discs, true);
+  crowd.add(
+    { geo: new T.TorusGeometry(0.64, 0.075, 8, 30), rough: new T.TorusGeometry(0.64, 0.075, 6, 20), under: 60 },
     mat("#8a5a2c", { roughness: 0.6 }),
     discs.map((d) => ({ ...d, y: d.y + 0.05 * d.sy, rx: Math.PI / 2, c: null, sy: d.sx, sz: 1 })),
   );
@@ -821,8 +830,8 @@ export async function createMapView(el, { key, names, nodes, here }) {
   let stars = null;
   if (starred.length) {
     stars = new T.InstancedMesh(starGeo(0.34, 0.14), mat("#ffffff", { roughness: 0.3, emissive: "#ffffff", emissiveIntensity: 0.12 }), starred.length);
-    const c = new T.Color();
-    starred.forEach(({ n }, k) => stars.setColorAt(k, c.set(STAR[n.badge])));
+    for (const s of starred) s.tint = new T.Color(STAR[s.n.badge]);
+    starred.forEach((s, k) => stars.setColorAt(k, s.tint));
     stars.frustumCulled = false;
     mine.add(stars);
   }
@@ -981,6 +990,7 @@ export async function createMapView(el, { key, names, nodes, here }) {
   // ---- 毎コマ
   let want = null;
   let reg = null;
+  let covers = null; // 上に のって いる 紙の まど（下に なる 飾りは 描かない）
   let w = 0;
   let ht = 0;
   let now = 0;
@@ -988,7 +998,8 @@ export async function createMapView(el, { key, names, nodes, here }) {
   let away = 0;
   let stopped = false;
   let zoneNow = 0;
-  let costs = [];
+  const draw = makeDraw(gfx, cam);
+  const pace = makePace(gfx);
   const focus = V(0, 0, 0);
   const P = V(0, 0, 0);
   function fit() {
@@ -1044,15 +1055,22 @@ export async function createMapView(el, { key, names, nodes, here }) {
         b.actor.body.scale.set(1 - sq * 0.55, 1 + sq, 1 - sq * 0.55);
       }
     if (stars) {
-      starred.forEach(({ i }, k) => {
+      // 山の こちらがわの 分だけ
+      let k = 0;
+      for (const { i, tint } of starred) {
+        if (Math.abs(wrap(trail.stops[i] - phi)) > 1.9) continue;
         const q = trail.point(trail.stops[i], 0, 0.95 + Math.sin(now * 2 + i) * 0.08);
         o.position.set(q.x, q.y, q.z);
         o.rotation.set(0, now * 1.5 + i, 0);
         o.scale.setScalar(1);
         o.updateMatrix();
         stars.setMatrixAt(k, o.matrix);
-      });
-      stars.instanceMatrix.needsUpdate = true;
+        stars.setColorAt(k, tint);
+        k += 1;
+      }
+      stars.count = k;
+      stars.visible = k > 0;
+      stars.instanceMatrix.needsUpdate = stars.instanceColor.needsUpdate = true;
     }
     if (Math.random() < 0.09) {
       const q = trail.point(heroA, (Math.random() - 0.5) * 1.6, 0.3);
@@ -1151,6 +1169,7 @@ export async function createMapView(el, { key, names, nodes, here }) {
   function stop() {
     if (stopped) return;
     stopped = true;
+    scene.userData.crowds = scene.userData.crowds.filter((c) => c !== crowd);
     scene.remove(mine);
     mine.traverse((x) => {
       if (x.geometry) x.geometry.dispose();
@@ -1160,37 +1179,33 @@ export async function createMapView(el, { key, names, nodes, here }) {
   function frame(ms) {
     if (stopped) return;
     requestAnimationFrame(frame);
-    if (!el.isConnected || canvas.parentNode !== el) {
+    const had = canvas.parentNode === el;
+    if (!holdCanvas(gfx, el)) {
       away = away || ms;
       if (ms - away > 600) stop();
       return;
     }
+    if (!had) w = 0; // ほかの 画面の 大きさに なって いる
     away = 0;
     const gap = ms - last;
     const busy = drag || walk || Math.abs(aim.phi - phi) > 0.002 || Math.abs(aim.y - y) > 0.01 || Math.abs(zoomTo - zoom) > 0.004;
-    if (gap < 14) return;
-    if (!busy && gap < 30) return;
+    if (pace.skip(ms, gap, busy)) return;
     last = ms;
     fit();
     update(Math.min(0.05, gap / 1000));
-    r.render(scene, cam);
-    if (busy) costs.push(gap);
-    if (costs.length >= 40) {
-      costs.sort((a, b) => a - b);
-      const mid = costs[20];
-      costs = [];
-      if (mid > 24 && gfx.ratio > 1) {
-        gfx.ratio = Math.max(1, gfx.ratio - 0.25);
-        w = 0;
-      } else if (mid > 30 && world.sun.castShadow) world.sun.castShadow = false;
-    }
+    draw(scene, world.sun, { w, h: ht, covers });
+    if (pace.drew(gap, busy)) w = 0; // 細かさが かわった
   }
 
-  el.prepend(canvas);
+  await prepare(gfx, scene, cam, world.sun);
   el.append(layer);
-  fit();
-  update(0.016);
-  r.render(scene, cam);
+  // 用意して いる 間に ほかの 画面へ 行って いたら、板は 取らない（つぎに 開いた ときに 描く）
+  if (el.isConnected) {
+    el.prepend(canvas);
+    fit();
+    update(0.016);
+    draw(scene, world.sun, { w, h: ht, covers });
+  }
   requestAnimationFrame(frame);
 
   // いちばん近い 回り方で、その マスの 前へ
@@ -1217,9 +1232,14 @@ export async function createMapView(el, { key, names, nodes, here }) {
       want = rect ? { ...rect } : null;
       if (instant && rect) reg = { ...rect };
     },
+    // ホームの 紙と 下の ボタンの ばしょ [{x, y, w, h}]
+    cover(list) {
+      covers = list;
+    },
     // 地図（動かせる）か、ホーム（主人公に 寄る）か
     mode(m, instant = false) {
       live = m === "map";
+      if (live) covers = null;
       zoomTo = live ? 1 : 0.46;
       if (instant) zoom = zoomTo;
       layer.classList.toggle("is-off", !live);

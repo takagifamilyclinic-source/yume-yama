@@ -13,11 +13,15 @@ import {
   loadActor,
   makeActor,
   mat,
-  many,
+  holdCanvas,
+  makeDraw,
+  prepare,
   starGeo,
   makeSparks,
   getRenderer,
 } from "./world3d.js";
+import { makePace } from "./pace.js";
+import { LOOKS, fuse, makeCrowd, roundBall } from "./crowd3d.js";
 
 const HERO = new T.Vector3(-1.75, 0, 1.15);
 const ENEMY = new T.Vector3(1.7, 0, -0.75);
@@ -33,6 +37,32 @@ const hillAt = (x, z) => {
       0.5 * Math.sin(x * 0.11 - z * 0.13))
   );
 };
+
+// 地面の あみ目。近くは 1、遠く・うしろは あらく（同じ 見た目で、面の 数は 3分の1）
+function meadow() {
+  const line = (from, to, stepAt) => {
+    const out = [from];
+    while (out.at(-1) < to) out.push(Math.min(to, out.at(-1) + stepAt(out.at(-1))));
+    return out;
+  };
+  const xs = line(-65, 65, (x) => (Math.abs(x + 0.5) < 20 ? 1 : 2.5));
+  const zs = line(-83, 27, (z) => (z < -46 ? 3 : z < -22 ? 1.5 : z < 8 ? 1 : 3));
+  const pos = [];
+  const index = [];
+  zs.forEach((z, i) =>
+    xs.forEach((x, k) => {
+      pos.push(x, 0, z);
+      if (!i || !k) return;
+      const d = i * xs.length + k;
+      const [a, b, c] = [d - xs.length - 1, d - 1, d - xs.length];
+      index.push(a, b, c, b, d, c);
+    }),
+  );
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3));
+  geo.setIndex(index);
+  return geo;
+}
 
 export function buildWorld(scene, th, seed) {
   const rnd = random(seed);
@@ -65,9 +95,7 @@ export function buildWorld(scene, th, seed) {
   scene.fog = new T.Fog(th.sky[1], 24, 88);
 
   // 地面：しまもようの草はら（奥行きが分かりやすい）
-  const geo = new T.PlaneGeometry(130, 110, 130, 110);
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, 0, -28);
+  const geo = meadow();
   const pos = geo.attributes.position;
   const col = new Float32Array(pos.count * 3);
   const near = new T.Color(th.grass);
@@ -220,14 +248,17 @@ export function buildWorld(scene, th, seed) {
       continue;
     tree(x, z, 0.9 + rnd() * 0.9);
   }
-  many(
-    scene,
-    new T.CylinderGeometry(0.13, 0.21, 1.2, 8),
-    mat("#9a6a44"),
-    trunks,
-    true,
-  );
-  many(scene, new T.IcosahedronGeometry(1, 3), mat("#ffffff"), puffs, true);
+  // 飾りは 7ますごとに 分けて、うつる 分だけ 描く。影は、影が とどく 近くの 木だけ
+  const crowd = makeCrowd(scene, (p) => `${Math.floor(p.x / 7)},${Math.floor(p.z / 7)}`);
+  const inShade = (p) => Math.hypot(p.x, p.z) < 15;
+  const apart = (list) => [list.filter(inShade), list.filter((p) => !inShade(p))];
+  const [trunks1, trunks2] = apart(trunks);
+  const [puffs1, puffs2] = apart(puffs);
+  const log = new T.CylinderGeometry(0.13, 0.21, 1.2, 8);
+  crowd.add(log, mat("#9a6a44"), trunks1, true);
+  crowd.add(log, mat("#9a6a44"), trunks2);
+  crowd.add(roundBall(3), mat("#ffffff"), puffs1, true);
+  crowd.add(LOOKS.puff(), mat("#ffffff"), puffs2);
 
   // 村の家
   const walls = [];
@@ -245,16 +276,16 @@ export function buildWorld(scene, th, seed) {
     roofs.push({ x, y: y + 2.25 * s, z, s, c: th.roof[i % 2] });
     doors.push({ x, y: y + 0.5 * s, z: z + 0.98 * s, s });
   });
-  many(scene, new T.CylinderGeometry(1, 1.06, 1.7, 20), mat("#fff3da"), walls);
-  many(scene, new T.ConeGeometry(1.45, 1.6, 24), mat("#ffffff"), roofs);
-  many(scene, new T.CapsuleGeometry(0.26, 0.42, 4, 12), mat("#8a5a36"), doors);
+  crowd.add(new T.CylinderGeometry(1, 1.06, 1.7, 20), mat("#fff3da"), walls);
+  crowd.add(new T.ConeGeometry(1.45, 1.6, 24), mat("#ffffff"), roofs);
+  crowd.add(new T.CapsuleGeometry(0.26, 0.42, 4, 12), mat("#8a5a36"), doors);
 
   // 花・草・きのこ・石・さく
-  const petals = [];
+  const flowers = [];
   const hearts = [];
   const blades = [];
   const stones = [];
-  for (let i = 0; i < 900 && petals.length < 5 * 80; i++) {
+  for (let i = 0; i < 900 && flowers.length < 80; i++) {
     const x = (rnd() - 0.5) * 22;
     const z = 5 - rnd() * 17;
     if (
@@ -266,19 +297,8 @@ export function buildWorld(scene, th, seed) {
     const y = hillAt(x, z) + 0.16;
     const s = 0.075 + rnd() * 0.04;
     const tint = pick(["#ffffff", "#ff8fb8", "#ffd84f", "#b79cff", "#ff9b6a"]);
-    hearts.push({ x, y: y + 0.02, z, s: s * 0.85, c: "#ffc93c" });
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      petals.push({
-        x: x + Math.cos(a) * s * 1.2,
-        y,
-        z: z + Math.sin(a) * s * 1.2,
-        sx: s,
-        sy: s * 0.45,
-        sz: s,
-        c: tint,
-      });
-    }
+    hearts.push({ x, y: y + 0.02, z, s: s * 0.85 });
+    flowers.push({ x, y, z, s, c: tint });
   }
   for (let i = 0; i < 420; i++) {
     const x = (rnd() - 0.5) * 26;
@@ -310,15 +330,14 @@ export function buildWorld(scene, th, seed) {
     });
   }
   const ball = new T.SphereGeometry(1, 10, 8);
-  many(scene, ball, mat("#ffffff"), petals);
-  many(scene, ball, mat("#ffffff"), hearts);
-  many(
-    scene,
+  crowd.add(LOOKS.petals(10), mat("#ffffff"), flowers);
+  crowd.add(LOOKS.heart(10), mat("#ffc93c"), hearts);
+  crowd.add(
     new T.ConeGeometry(0.045, 0.3, 5),
     mat(new T.Color(th.grass).lerp(new T.Color("#2f8f4a"), 0.4)),
     blades,
   );
-  many(scene, ball, mat("#ffffff"), stones);
+  crowd.add(LOOKS.pebble(10), mat("#ffffff"), stones);
 
   const caps = [];
   const stems = [];
@@ -338,15 +357,13 @@ export function buildWorld(scene, th, seed) {
       c: pick(["#ff6b6b", "#8f7cf0", "#ff9f43"]),
     });
   });
-  many(
-    scene,
+  crowd.add(
     new T.CylinderGeometry(0.28, 0.36, 1, 14),
     mat("#fff3da"),
     stems,
     true,
   );
-  many(
-    scene,
+  crowd.add(
     new T.SphereGeometry(0.85, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2),
     mat("#ffffff", { side: T.DoubleSide }),
     caps,
@@ -362,13 +379,12 @@ export function buildWorld(scene, th, seed) {
     fog: false,
   });
   for (let i = 0; i < 8; i++) {
-    const g = new T.Group();
+    const balls = [];
     for (let k = 0; k < 5; k++) {
-      const b = new T.Mesh(ball, cloudMat);
-      b.position.set((k - 2) * 1.5, Math.sin(k * 2.1) * 0.35, rnd());
-      b.scale.setScalar(1.15 + (k === 2 ? 0.7 : 0) + rnd() * 0.4);
-      g.add(b);
+      const z = rnd();
+      balls.push({ x: (k - 2) * 1.5, y: Math.sin(k * 2.1) * 0.35, z, s: 1.15 + (k === 2 ? 0.7 : 0) + rnd() * 0.4 });
     }
+    const g = new T.Mesh(fuse(ball, balls), cloudMat);
     const x0 = -42 + i * 12;
     g.position.set(x0, 10 + rnd() * 9, -42 - rnd() * 14);
     g.scale.setScalar(0.8 + rnd() * 0.7);
@@ -876,7 +892,8 @@ export async function createBattleView(
   let last = 0;
   let away = 0;
   let stopped = false;
-  let costs = [];
+  const draw = makeDraw(gfx, cam);
+  const pace = makePace(gfx);
   function stop() {
     if (stopped) return;
     stopped = true;
@@ -888,38 +905,35 @@ export async function createBattleView(
   function frame(ms) {
     if (stopped) return;
     requestAnimationFrame(frame);
-    if (!el.isConnected || canvas.parentNode !== el) {
+    const had = canvas.parentNode === el;
+    if (!holdCanvas(gfx, el)) {
       // 問題が変わるあいだ一瞬はずれる。はずれたままなら片づける
       away = away || ms;
       if (ms - away > 1500) stop();
       return;
     }
+    if (!had) w = 0; // ほかの 画面の 大きさに なって いる
     away = 0;
     const gap = ms - last;
-    if (gap < 14) return; // 120Hzの端末でも60回まで
-    const quiet = mode === "idle" && !jobs.some((j) => !j.done);
-    if (quiet && gap < 30) return; // 待っているあいだは30回にして、電池をもたせる
+    const busy = mode !== "idle" || jobs.some((j) => !j.done);
+    if (pace.skip(ms, gap, busy)) return;
     last = ms;
     fit();
     update(Math.min(0.05, gap / 1000));
-    r.render(scene, cam);
-    // 重い端末では、細かさ→影の順に軽くする
-    if (!quiet) costs.push(gap);
-    if (costs.length >= 40) {
-      costs.sort((a, b) => a - b);
-      const mid = costs[20];
-      costs = [];
-      if (mid > 24 && gfx.ratio > 1) {
-        gfx.ratio = Math.max(1, gfx.ratio - 0.25);
-        w = 0;
-      } else if (mid > 30 && sun.castShadow) sun.castShadow = false;
-    }
+    draw(scene, sun, { w, h: ht });
+    if (pace.drew(gap, busy)) w = 0; // 細かさが かわった
   }
 
+  await prepare(gfx, scene, cam, sun);
+  // 用意して いる 間に ほかの 画面へ 行って いたら、板は 取らない
+  if (!el.isConnected) {
+    stop();
+    return null;
+  }
   el.prepend(canvas);
   fit();
   update(0.016);
-  r.render(scene, cam);
+  draw(scene, sun, { w, h: ht });
   requestAnimationFrame(frame);
 
   return {

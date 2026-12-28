@@ -5,6 +5,7 @@ import { heroEl, heroTier } from "./hero.js";
 import { stand } from "./stand.js";
 import { levelOf } from "../level.js";
 import { gearButton } from "./gear.js";
+import { warmField } from "./field.js";
 import { bgmButton } from "./bgm.js";
 
 export function mount(el, ctx) {
@@ -53,6 +54,7 @@ export function mount(el, ctx) {
     st.frame({ x: (root.clientWidth - w) / 2, y: top, w, h: Math.max(160, cards.offsetTop - top + 14) }, instant);
   };
   place(true);
+  st.ready.then(() => setTimeout(() => root.isConnected && warmField(ctx, "math"), 700));
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => place()) : null;
   ro?.observe(root);
   // 2人が かわるがわる とびはねる

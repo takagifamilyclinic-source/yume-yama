@@ -76,6 +76,22 @@ export function makeTrail(count) {
     angleAt,
     stops,
     top: height(end) + TRAIL.LAST,
+    // 目 eye から 見て、まん中 c・半径 c.r の 玉が まるごと 山の むこうに かくれて いるか。
+    // 山は いちばん やせた 形（内の ふちを つないだ とんがり）で 数える＝見える ものを「かくれた」と 言わない
+    behind(eye, c) {
+      const slope = RISE / SHRINK;
+      const foot = (base - TRAIL.INNER) * slope - 1;
+      const roof = height(end) + TRAIL.LAST - 1;
+      for (let i = 1; i < 20; i++) {
+        const k = i / 20;
+        const y = eye.y + (c.y - eye.y) * k;
+        const fat = c.r * k; // そこでの、玉へ むかう 見通しの 太さ
+        if (y + fat > roof) continue;
+        const far = Math.hypot(eye.x + (c.x - eye.x) * k, eye.z + (c.z - eye.z) * k);
+        if (y + far * slope + fat * 1.43 < foot) return true;
+      }
+      return false;
+    },
     // 向き phi・高さ y に いちばん近い 道の 角度
     nearest(phi, y) {
       const first = ((phi % TAU) + TAU) % TAU;
