@@ -1,6 +1,7 @@
 // 3Dの けしき（たたかい・山の地図）で 共通に使う 道具：キャラの読みこみ・材料・星の粒・描く道具。
 import * as T from "../vendor/three-lite.js";
 import { freshPace } from "./pace.js";
+import { liven, nakamaSize } from "./nakama3d.js";
 
 // 立体のモデル（assets/models/<名前>.glb）がある絵。無い絵は、切り絵の板を立てる。
 const MODELS = new Set([
@@ -14,6 +15,8 @@ const MODELS = new Set([
   "enemy-g3-shakai",
   "boss-g1",
   "boss-g3",
+  // なかま（tools/nakama/ で 作る。ほねが 入って いて、js/ui/nakama3d.js が 動かす）
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `nakama-${n}`),
 ]);
 // 立体化したままだと正面がばらばらなので、+z を向くように回す角度
 const TURN = {
@@ -167,13 +170,14 @@ export async function loadActor(names) {
         const turned = new T.Group();
         g.scene.traverse((o) => {
           if (!o.isMesh) return;
+          if (o.geometry.attributes.normal) return;
           soften(o.geometry);
           o.material.flatShading = false; // 法線の ない モデルは 読みこみで 面ごとの 影に されている
           o.material.needsUpdate = true;
         });
         g.scene.rotation.y = TURN[name] ?? 0;
         turned.add(g.scene);
-        const made = { solid: true, scene: turned };
+        const made = { solid: true, name, scene: turned };
         cache.set(name, made);
         return made;
       }
@@ -193,14 +197,43 @@ export async function loadActor(names) {
   return null;
 }
 
+// モデルの 写し。ほねが ある ものは、ほねも 写して つなぎ直す（しないと、もとの ほねに つながった まま 動かない）
+function copyOf(scene) {
+  const made = scene.clone(true);
+  const [from, to] = [[], []];
+  scene.traverse((o) => from.push(o));
+  made.traverse((o) => to.push(o));
+  let bones = null;
+  to.forEach((o, i) => {
+    if (!o.isSkinnedMesh) return;
+    const { skeleton, bindMatrix } = from[i];
+    const own = skeleton.clone();
+    own.bones = skeleton.bones.map((b) => to[from.indexOf(b)]);
+    o.bind(own, bindMatrix);
+    bones = new Map(own.bones.map((b) => [b.name, b]));
+  });
+  return { made, bones };
+}
+
+// けしきや キャラを 片づける（形・材料・ほねの 表）。読みこんだ もとの モデルと 絵は のこる
+export function scrap(root) {
+  root.traverse((o) => {
+    o.geometry?.dispose();
+    for (const m of [].concat(o.material ?? [])) m.dispose();
+    o.skeleton?.dispose();
+  });
+}
+
 // 足もとを原点に、高さ height・正面 +z でそろえる
 export function makeActor(src, height, maxWidth = height * 1.35) {
   const root = new T.Group(); // 位置と向き
   const body = new T.Group(); // のびちぢみ・かたむき
   root.add(body);
   const mats = [];
+  let bones = null;
   if (src.solid) {
-    const inner = src.scene.clone(true);
+    const { made: inner, bones: own } = copyOf(src.scene);
+    bones = own;
     inner.updateMatrixWorld(true);
     const box = new T.Box3().setFromObject(inner);
     const size = box.getSize(V(0, 0, 0));
@@ -210,6 +243,10 @@ export function makeActor(src, height, maxWidth = height * 1.35) {
     inner.position.set(-mid.x * k, -box.min.y * k, -mid.z * k);
     inner.traverse((o) => {
       if (!o.isMesh) return;
+      if (o.isSkinnedMesh) {
+        o.computeBoundingSphere();
+        o.boundingSphere.radius *= 1.7; // とんだり はねたり しても、画面の はしで 消えない ように
+      }
       o.castShadow = true;
       o.material = o.material.clone();
       o.material.metalness = 0;
@@ -245,8 +282,17 @@ export function makeActor(src, height, maxWidth = height * 1.35) {
     mats,
     height,
     solid: src.solid,
+    name: src.name,
+    bones,
     glow: mats[0]?.emissiveIntensity ?? 0,
   };
+}
+
+// なかま：動物ごとの 大きさで 立たせる。live … 動かす 道具（平らな 絵しか 読めなかった ときは null）
+export function makeNakama(src, height) {
+  const a = makeActor(src, height * nakamaSize(src.name), src.solid ? height * 1.7 : undefined);
+  a.live = liven(a);
+  return a;
 }
 
 export function mat(color, extra = {}) {

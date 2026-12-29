@@ -1,11 +1,13 @@
 // 3Dの「おたちだい」：はじめの画面・ずかん・いしょうで、キャラを 立たせて 見せる。
 // 指で 回せる。けしきは たたかいの 舞台と 同じもの（学年ごとの 色）。
 import * as T from "../vendor/three-lite.js";
-import { THEMES, V, clamp, outBack, smooth, loadActor, makeActor, mat, starGeo, makeSparks, holdCanvas, makeDraw, prepare, getRenderer } from "./world3d.js";
+import { THEMES, V, clamp, outBack, smooth, loadActor, makeActor, makeNakama, scrap, mat, starGeo, makeSparks, holdCanvas, makeDraw, prepare, getRenderer } from "./world3d.js";
 import { makePace } from "./pace.js";
 import { buildWorld } from "./battle3d.js";
 
 const STEP = 0.34; // 台の 高さ
+const PAL = -0.3; // なかまの 向き（主人公の 右に 立って、すこし 内がわを 向く）
+const PAL_EYES = { main: [0.18, -0.15], me: [0.18, -0.15], hero: [-0.95, -0.36] };
 
 // 2だんの 台。金の わと 星の かざり
 function podium(scene, th) {
@@ -99,11 +101,6 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
     if (base) podium(scene, th);
     return { g, scene, moving, sun, sparks: makeSparks(scene) };
   }
-  const scrap = (scene) =>
-    scene.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      for (const m of [].concat(o.material ?? [])) m.dispose();
-    });
   set = build(grade);
 
   // ---- 立っている キャラ ----
@@ -114,7 +111,7 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
   let turn = 0; // 指を はなした あとの いきおい
   let hopAt = -9;
   let hopWho = -1;
-  // list … [{names, height, maxWidth, x, z, yaw, known}]
+  // list … [{names, height, maxWidth, x, z, yaw, known, nakama}]
   async function show(list, g = set.g) {
     const mine = ++order;
     const srcs = await Promise.all(list.map((q) => loadActor(q.names)));
@@ -122,6 +119,7 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
     for (const c of cast) {
       c.a.root.removeFromParent();
       c.a.mats.forEach((m) => m.dispose());
+      c.a.root.traverse((o) => o.skeleton?.dispose());
     }
     if (g !== set.g) {
       const old = set;
@@ -134,7 +132,7 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
       .map((q, i) => ({ q, src: srcs[i] }))
       .filter((c) => c.src)
       .map(({ q, src }, i) => {
-        const a = makeActor(src, q.height, q.maxWidth);
+        const a = q.nakama ? makeNakama(src, q.height) : makeActor(src, q.height, q.maxWidth);
         if (q.known === false) toShadow(a);
         set.scene.add(a.root);
         return { a, x: q.x ?? 0, z: q.z ?? 0, yaw: q.yaw ?? 0, at: now + i * 0.12, known: q.known !== false };
@@ -149,6 +147,7 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
   function hop(i = 0) {
     hopAt = now;
     hopWho = i;
+    cast.forEach((c, k) => (k === i || i === -2) && c.a.live?.joy());
     const c = cast[i];
     if (c?.known) set.sparks.burst(V(c.x, (base ? STEP : 0) + c.a.height * 0.7, c.z + 0.3), 16, 2.4, ["#ffd84f", "#ffffff", "#ff9fc8"], 0.09);
   }
@@ -190,6 +189,13 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
       const { a } = c;
       const k = clamp((now - c.at) / 0.42);
       const s = k <= 0 ? 0.001 : Math.max(0.001, outBack(k));
+      if (a.live) {
+        a.root.position.set(c.x, base ? STEP : 0, c.z);
+        a.root.rotation.y = PAL;
+        a.root.scale.setScalar(s);
+        a.live.step(dt, { eyes: PAL_EYES });
+        return;
+      }
       const j = hopWho === i || hopWho === -2 ? clamp((now - hopAt) / 0.62) : 1;
       const jump = Math.sin(j * Math.PI) * 0.42;
       const sq = Math.sin(now * 2.6 + i * 1.7) * 0.022 + (j < 1 ? Math.sin(j * Math.PI * 3) * 0.1 * (1 - j) : 0);

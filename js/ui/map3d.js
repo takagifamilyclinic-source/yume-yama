@@ -12,6 +12,8 @@ import {
   random,
   loadActor,
   makeActor,
+  makeNakama,
+  scrap,
   mat,
   holdCanvas,
   makeDraw,
@@ -38,6 +40,8 @@ const STONE = {
   gold: "#ffd64f",
   mastered: "#8fe0a4",
 };
+// なかまの 見る 先（からだから 見た 左右・上下）：こちら・主人公・道の 先
+const PAL_EYES = { main: [-0.42, -0.1], me: [-0.42, -0.1], hero: [0.9, -0.36] };
 const STAR = { bronze: "#d2803c", silver: "#c3d2e4", gold: "#ffc21f", mastered: "#35b562" };
 
 // ---- 山（学年の 区切りが 同じなら 使い回す） ----
@@ -49,10 +53,7 @@ function mountainFor(key, grades) {
   if (mountains.size >= 2) {
     const [old, m] = mountains.entries().next().value;
     mountains.delete(old);
-    m.scene.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      for (const x of [].concat(o.material ?? [])) x.dispose();
-    });
+    scrap(m.scene);
   }
   const made = buildMountain(grades);
   mountains.set(key, made);
@@ -869,9 +870,11 @@ export async function createMapView(el, { key, names, nodes, here }) {
   // ---- 主人公と なかま
   const hero = makeActor(heroSrc, 1.62);
   mine.add(hero.root);
-  const nakama = nakamaSrc ? makeActor(nakamaSrc, 0.72) : null;
+  const nakama = nakamaSrc ? makeNakama(nakamaSrc, 0.72) : null;
+  const pal = nakama?.live;
   if (nakama) mine.add(nakama.root);
   let heroA = trail.stops[here]; // 主人公の いる 角度
+  let heroWas = heroA; // 1つ 前の コマの 角度
   let walk = null; // {from,to,t,len}
   let hopT = 0;
   const ring = new T.Mesh(
@@ -1039,10 +1042,21 @@ export async function createMapView(el, { key, names, nodes, here }) {
     const face = heroA + (walk ? (walk.to > walk.from ? 1.35 : -1.35) : 0.35);
     hero.root.rotation.y += wrap(face - hero.root.rotation.y) * (1 - Math.exp(-10 * dt));
     if (nakama) {
-      const nq = trail.point(heroA - 1.15 / trail.radius(heroA), 0.45, 0.05);
-      place(nakama, nq, now, 4, Math.abs(Math.sin(now * 3)) * 0.14 + step);
-      nakama.root.rotation.y = heroA + 0.4;
+      const na = heroA - 1.15 / trail.radius(heroA);
+      const nq = trail.point(na, 0.45, 0.05);
+      if (pal) {
+        // 主人公の うしろを ついて 歩く。マスの 石の 上は、石の 高さだけ 上がる
+        const near = Math.min(...trail.stops.map((s) => Math.abs(s - na))) * trail.radius(heroA);
+        nakama.root.position.set(nq.x, nq.y + 0.2 * smooth(clamp((0.95 - near) / 0.3)), nq.z);
+        const to = heroA + (walk ? (walk.to > walk.from ? 1.35 : -1.35) : 0.45);
+        nakama.root.rotation.y += wrap(to - nakama.root.rotation.y) * (1 - Math.exp(-9 * dt));
+        pal.step(dt, { speed: (Math.abs(heroA - heroWas) * trail.radius(heroA)) / dt, eyes: PAL_EYES });
+      } else {
+        place(nakama, nq, now, 4, Math.abs(Math.sin(now * 3)) * 0.14 + step);
+        nakama.root.rotation.y = heroA + 0.4;
+      }
     }
+    heroWas = heroA;
     const rq = trail.point(heroA, 0.05, 0.08);
     halo.position.set(rq.x, rq.y, rq.z);
     halo.rotation.y = heroA;
@@ -1171,10 +1185,7 @@ export async function createMapView(el, { key, names, nodes, here }) {
     stopped = true;
     scene.userData.crowds = scene.userData.crowds.filter((c) => c !== crowd);
     scene.remove(mine);
-    mine.traverse((x) => {
-      if (x.geometry) x.geometry.dispose();
-      for (const m of [].concat(x.material ?? [])) m.dispose();
-    });
+    scrap(mine);
   }
   function frame(ms) {
     if (stopped) return;
@@ -1257,6 +1268,7 @@ export async function createMapView(el, { key, names, nodes, here }) {
     hop() {
       if (hopT > 0) return;
       hopT = 0.7;
+      pal?.joy();
       const q = trail.point(heroA, 0.1, 1.2);
       sparks.burst(V(q.x, q.y, q.z), 12, 1.8, ["#ffd84f", "#ff9bc4", "#8fd8ff"], 0.07);
     },

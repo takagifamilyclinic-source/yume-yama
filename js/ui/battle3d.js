@@ -12,6 +12,8 @@ import {
   random,
   loadActor,
   makeActor,
+  makeNakama,
+  scrap,
   mat,
   holdCanvas,
   makeDraw,
@@ -25,6 +27,14 @@ import { LOOKS, fuse, makeCrowd, roundBall } from "./crowd3d.js";
 
 const HERO = new T.Vector3(-1.75, 0, 1.15);
 const ENEMY = new T.Vector3(1.7, 0, -0.75);
+// なかまは 主人公の すぐ 前、道の 上（はしに 立たせると、スマホで 体が 切れる）。あいてに 向きながら、顔も 見える 角度
+const NAKAMA = new T.Vector3(HERO.x + 0.78, 0, HERO.z + 0.55);
+const PAL = 0.95;
+const palEyes = (boss) => ({
+  main: [yawTo(NAKAMA, ENEMY) - PAL, boss ? -0.16 : 0.02],
+  hero: [yawTo(NAKAMA, HERO) - PAL, -0.36],
+  me: [yawTo(NAKAMA, V(-1.15, 0, 7.1)) - PAL, -0.16],
+});
 
 // ---- けしき ----
 const hillAt = (x, z) => {
@@ -455,13 +465,18 @@ export async function createBattleView(
 
   const hero = makeActor(heroSrc, 1.75);
   const enemy = makeActor(enemySrc, boss ? 2.45 : 1.65, boss ? 2.9 : 2.1);
-  const nakama = nakamaSrc ? makeActor(nakamaSrc, 0.72) : null;
+  const nakama = nakamaSrc ? makeNakama(nakamaSrc, 0.72) : null;
+  const pal = nakama?.live;
+  const eyes = palEyes(boss);
   scene.add(hero.root, enemy.root);
-  if (nakama) scene.add(nakama.root);
+  if (nakama) {
+    nakama.root.position.copy(NAKAMA);
+    nakama.root.rotation.y = pal ? PAL : 0.5;
+    scene.add(nakama.root);
+  }
   // 切り絵は、横を向くと細く見えるのでカメラの方へ向けておく
   const heroYaw = hero.solid ? yawTo(HERO, ENEMY) - 0.28 : 0.12;
   const enemyYaw = enemy.solid ? yawTo(ENEMY, V(-1.1, 0, 5)) : -0.2;
-  const NAKAMA = V(HERO.x - 1.1, 0, HERO.z - 0.55);
 
   const color = BOLT[profileId] ?? "#ffd76a";
   const sparks = makeSparks(scene);
@@ -615,6 +630,9 @@ export async function createBattleView(
     if (mode !== "idle") return;
     reset();
     heroCast();
+    // なかまも いっしょに とんで、カメラが もどって きたら もう いちど よろこぶ
+    call(0.14, () => pal?.joy(0.7));
+    call(big ? 2.3 : 1.55, () => pal?.joy(big ? 1.4 : 1));
     const from = chest(hero, HERO, 0.8).add(V(0.3, 0.6, -0.1));
     const to = enemyMid();
     const colors = [color, "#ffd84f", "#ffffff", "#ff9b6a"];
@@ -686,6 +704,7 @@ export async function createBattleView(
     call(0.55, () => {
       sparks.burst(chest(hero, HERO, 0.6), 12, 2, ["#ffffff", "#cfc8e6"], 0.1);
       shake = calm ? 0 : 0.07;
+      pal?.shock();
     });
     at(0.55, 0.6, (k) => {
       pose.hero.x = -0.55 * Math.sin(k * Math.PI);
@@ -827,7 +846,11 @@ export async function createBattleView(
     enemy.mats.forEach(
       (m) => (m.emissiveIntensity = enemy.glow + (pose.enemy.flash ?? 0) * 1.6),
     );
-    if (nakama)
+    if (pal) {
+      // やっつけたら、主人公と いっしょに こちらを 向いて よろこぶ
+      nakama.root.rotation.y = PAL + (0.3 - PAL) * smooth(winTurn);
+      pal.step(dt * slow, { eyes: winTurn > 0.5 ? undefined : eyes, cheer: winTurn > 0.6, calm });
+    } else if (nakama)
       place(
         nakama,
         NAKAMA,
@@ -897,10 +920,7 @@ export async function createBattleView(
   function stop() {
     if (stopped) return;
     stopped = true;
-    scene.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      for (const m of [].concat(o.material ?? [])) m.dispose();
-    });
+    scrap(scene);
   }
   function frame(ms) {
     if (stopped) return;

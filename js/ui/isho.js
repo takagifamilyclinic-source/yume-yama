@@ -28,7 +28,7 @@ export function mount(el, ctx) {
     st.show({
       cast: [
         { names: [`hero-${p.id}-${heroTier(p.costume)}`, `hero-${p.id}-1`], height: 1.95, maxWidth: 2.2, x: n ? -0.3 : 0 },
-        ...(n ? [{ names: [`nakama-${n}`], height: 0.8, x: 0.82, z: 0.5 }] : []),
+        ...(n ? [{ names: [`nakama-${n}`], nakama: true, height: 0.8, x: 0.82, z: 0.5 }] : []),
       ],
       grade: g,
       flat: () => [heroEl(p.id, p.costume, 210), n ? nakamaPic(n, 96) : null],

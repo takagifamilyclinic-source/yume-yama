@@ -306,7 +306,15 @@ export function mount(el, ctx) {
     const r = side.offsetLeft;
     const bottom = panel.offsetTop;
     if (r - l > 190) return { x: l, y: 10, w: r - l, h: Math.max(120, bottom - 10) };
-    const top = Math.max(me.offsetTop + me.offsetHeight, side.offsetTop + side.offsetHeight) - 24;
+    const [low, right] = [me, side].map((q) => q.offsetTop + q.offsetHeight);
+    // スマホ：自分の ふだの 下（右の ふだの 下より 広い）に 立つ。足もとと なかまが 紙の すぐ 上に くる 大きさで
+    const free = bottom - low;
+    if (low < right && free > 40) {
+      const tall = Math.min(84, Math.max(44, free - 16)); // 主人公の 背たけ
+      const h = tall / 0.36;
+      return { x: me.offsetLeft + me.offsetWidth * 0.76 - W / 2, y: bottom - 8 - h * 0.69, w: W, h };
+    }
+    const top = Math.max(low, right) - 24;
     return { x: 0, y: top, w: W, h: Math.max(110, bottom - top) };
   };
   // 紙と 下の ボタンに かくれる 所（そこの 花や 木は 描かない。かどの まるみの 分だけ 内がわ）
