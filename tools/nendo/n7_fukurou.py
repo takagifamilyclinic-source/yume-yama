@@ -1,6 +1,6 @@
 # 7 ふくろう：つの羽・大きな 目・あかりの ともった ランタン
 import numpy as np
-from doubutsu import kesaki, lr, maru, medama, mikazuki, na, nami, sen, tate
+from bui import kesaki, lr, maru, medama, mikazuki, na, nami, sen, tate
 from nendo import Kata, awase, hako, himo, mazeru, muki, rgb, tama, tsutsu, wa
 
 C0, C1, KO = "#6b452f", "#99684a", "#523325"

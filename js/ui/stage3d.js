@@ -8,6 +8,11 @@ import { buildWorld } from "./battle3d.js";
 const STEP = 0.34; // 台の 高さ
 const PAL = -0.3; // なかまの 向き（主人公の 右に 立って、すこし 内がわを 向く）
 const PAL_EYES = { main: [0.18, -0.15], me: [0.18, -0.15], hero: [-0.95, -0.36] };
+// ひとりで 立つ ときは、こちらを 見る。turn … いまの 体の 向き
+const eyesFrom = (turn) => {
+  const me = [Math.atan2(Math.sin(-turn), Math.cos(turn)), -0.04];
+  return { main: me, me, hero: [0.75, 0.3] };
+};
 
 // 2だんの 台。金の わと 星の かざり
 function podium(scene, th) {
@@ -118,8 +123,7 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
     if (mine !== order || stopped) return false;
     for (const c of cast) {
       c.a.root.removeFromParent();
-      c.a.mats.forEach((m) => m.dispose());
-      c.a.root.traverse((o) => o.skeleton?.dispose());
+      scrap(c.a.root);
     }
     if (g !== set.g) {
       const old = set;
@@ -135,7 +139,7 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
         const a = q.nakama ? makeNakama(src, q.height) : makeActor(src, q.height, q.maxWidth);
         if (q.known === false) toShadow(a);
         set.scene.add(a.root);
-        return { a, x: q.x ?? 0, z: q.z ?? 0, yaw: q.yaw ?? 0, at: now + i * 0.12, known: q.known !== false };
+        return { a, nakama: q.nakama, x: q.x ?? 0, z: q.z ?? 0, yaw: q.yaw ?? 0, at: now + i * 0.12, known: q.known !== false };
       });
     const y = base ? STEP : 0;
     if (cast.some((c) => c.known))
@@ -147,7 +151,7 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
   function hop(i = 0) {
     hopAt = now;
     hopWho = i;
-    cast.forEach((c, k) => (k === i || i === -2) && c.a.live?.joy());
+    cast.forEach((c, k) => (k === i || i === -2) && c.known && c.a.live?.joy());
     const c = cast[i];
     if (c?.known) set.sparks.burst(V(c.x, (base ? STEP : 0) + c.a.height * 0.7, c.z + 0.3), 16, 2.4, ["#ffd84f", "#ffffff", "#ff9fc8"], 0.09);
   }
@@ -191,9 +195,9 @@ export async function createStageView(el, { grade = 1, base = true, need = 3.5 }
       const s = k <= 0 ? 0.001 : Math.max(0.001, outBack(k));
       if (a.live) {
         a.root.position.set(c.x, base ? STEP : 0, c.z);
-        a.root.rotation.y = PAL;
+        a.root.rotation.y = c.nakama ? PAL : c.yaw + (base ? 0.34 * Math.sin(now * 0.42) : 0) + (i === 0 ? yaw : 0);
         a.root.scale.setScalar(s);
-        a.live.step(dt, { eyes: PAL_EYES });
+        a.live.step(dt, { eyes: c.nakama ? PAL_EYES : eyesFrom(a.root.rotation.y) });
         return;
       }
       const j = hopWho === i || hopWho === -2 ? clamp((now - hopAt) / 0.62) : 1;

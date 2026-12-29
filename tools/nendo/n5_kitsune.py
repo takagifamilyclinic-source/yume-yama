@@ -1,6 +1,6 @@
 # 5 きつね：赤い スカーフ・こげ茶の くつ下・先の 白い 大きな しっぽ
 import numpy as np
-from doubutsu import gizagiza, lr, maru, medama, na, nami, sen, sukaafu, tate
+from bui import gizagiza, lr, maru, medama, na, nami, sen, sukaafu, tate
 from nendo import Kata, awase, himo, rgb, smax, tama
 
 O, O2, CR, KO, RED = "#f08a2e", "#d96a1c", "#fbeedb", "#4b2a20", "#d8342a"

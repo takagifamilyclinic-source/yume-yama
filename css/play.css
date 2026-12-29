@@ -1536,6 +1536,74 @@
 .result-coin .crane-coin {
   flex: none;
 }
+/* スマホ：けっかが ひと目で ぜんぶ 見える ように、行を つめる */
+@media (max-width: 639px), (max-height: 560px) {
+  .pl-end {
+    gap: 6px;
+  }
+  .pl-end .result-battle {
+    font-size: 1.7rem;
+    line-height: 1.35;
+  }
+  .pl-end .result-score {
+    font-size: 1.15rem;
+  }
+  .result-foe {
+    gap: 8px;
+    padding: 3px 14px 3px 8px;
+    font-size: 0.98rem;
+  }
+  .result-foe img {
+    max-height: 52px;
+    width: auto !important;
+  }
+  .result-coin,
+  .result-coin.is-get {
+    padding: 4px 14px;
+    font-size: 1rem;
+  }
+  .result-badge .badge {
+    flex-direction: row;
+    gap: 14px;
+  }
+  .result-badge .badge-mark > * {
+    width: auto;
+    height: 76px;
+  }
+  .result-up {
+    padding: 4px 14px;
+    font-size: 1.02rem;
+  }
+}
+@media (max-width: 639px) and (max-aspect-ratio: 11/10) {
+  .pl.is-end {
+    grid-template-rows: minmax(120px, 1fr) fit-content(80%);
+  }
+}
+/* よこに もった スマホ：短い 行は 横に ならべる */
+@media (max-height: 560px) and (min-aspect-ratio: 11/10) {
+  .pl.is-end .pl-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: safe center;
+    justify-content: center;
+    gap: 5px 12px;
+  }
+  .pl-end > .end-title,
+  .pl-end > .result-battle,
+  .pl-end > .lead,
+  .pl-end > .result-quest,
+  .pl-end > .btn-row {
+    flex: 1 0 100%;
+  }
+  .result-foe img {
+    max-height: 44px;
+  }
+  .result-badge .badge-mark > * {
+    height: 58px;
+  }
+}
 
 /* ---- たたかいの 動き（平らな絵のとき） ---- */
 .battle-hero {

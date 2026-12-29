@@ -596,7 +596,8 @@ export function mount(el, ctx, params = {}) {
     card = h("div", { class: "pl-end" });
     const put = (...kids) => card.append(...kids.flat(Infinity).filter(Boolean));
     const show = () => {
-      root.classList.add("is-end");
+      // 問題の ときの しるし（ゆびで 書く・メモ）は ここで はずす。のこすと、けっかの 紙が 書く ときの せまい 行に 入って しまう
+      root.className = "pl is-end" + (stage ? "" : " is-quiet");
       for (const x of [paper, right, tell, quitNote, bar]) x.remove();
       root.append(card);
       mode("end");

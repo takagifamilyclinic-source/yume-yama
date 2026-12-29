@@ -1,6 +1,6 @@
 # 3 りす：うずまきの 大きな しっぽ・毛の ふさの ある 耳・どんぐりを だっこ
 import numpy as np
-from doubutsu import kesaki, lr, maru, medama, na, nami, sen, tate
+from bui import kesaki, lr, maru, medama, na, nami, sen, tate
 from nendo import Kata, awase, himo, mazeru, rgb, tama
 
 O0, O1, CR, KO = "#d8641f", "#f28a38", "#fbd9ae", "#7a3a1c"

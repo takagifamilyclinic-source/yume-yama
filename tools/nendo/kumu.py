@@ -1,4 +1,4 @@
-# 仲間を 組み立てて glb に する。 使い方: python kumu.py <名前,…|all> [--shita] [--out 場所]
+# 立体を 組み立てて glb に する。 使い方: python kumu.py <名前,…|nakama|teki|nushi|shujinkou|all> [--shita] [--out 場所]
 #   --shita … 下がき（あらい 網目・絵 512。速い）
 import argparse
 import importlib
@@ -24,15 +24,15 @@ from nendo import A, F  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
 
-def muki(v, f, nv, deg=52):  # 角ごとの 向き。なめらかな 所は 式の 向き、とがった 所は 面の 向きで 角を 立てる
+def muki(v, f, nv, deg):  # 角ごとの 向き。なめらかな 所は 式の 向き、とがった 所は 面の 向きで 角を 立てる
     e = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
     fn = e / np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-12)
-    c = np.cos(np.radians(deg))
+    c = np.cos(np.radians(deg))  # 三角ごと
     lo = np.ones(len(v))
     for k in range(3):
         np.minimum.at(lo, f[:, k], (fn * nv[f[:, k]]).sum(1))
     out = nv[f].copy()
-    hard = np.where((lo[f] < c).any(1))[0]
+    hard = np.where((lo[f] < c[:, None]).any(1))[0]
     ring = {}
     for i in range(len(f)):
         for x in f[i]:
@@ -40,17 +40,18 @@ def muki(v, f, nv, deg=52):  # 角ごとの 向き。なめらかな 所は 式�
     for i in hard:
         for k in range(3):
             x = int(f[i, k])
-            if lo[x] >= c:
+            if lo[x] >= c[i]:
                 continue
             r = ring[x]
-            g = [j for j in r if fn[j] @ fn[i] > c]
+            g = [j for j in r if fn[j] @ fn[i] > c[i]]
             m = e[g].sum(0)
             out[i, k] = m / max(np.linalg.norm(m), 1e-12)
     return out
 
 
-def nurie(uv, S):  # 絵の 点 → どの 三角の どこか
+def nurie(uv, S, kasanari=None):  # 絵の 点 → どの 三角の どこか。kasanari＝2つの 三角が 重なって いる 所を ひろう 入れもの
     tri = np.full((S, S), -1, np.int32)
+    naka = np.zeros((S, S), bool)
     bar = np.zeros((S, S, 3), F)
     q = uv * S
     for i, (a, b, c) in enumerate(q):
@@ -66,6 +67,12 @@ def nurie(uv, S):  # 絵の 点 → どの 三角の どこか
         m = np.minimum(np.minimum(w0, w1), w2)
         cut = bar[y0:y1, x0:x1]
         old = tri[y0:y1, x0:x1]
+        if kasanari is not None:
+            n = naka[y0:y1, x0:x1]
+            on = m > 1e-3
+            if (on & n).any():
+                kasanari += [(i, int(j)) for j in old[on & n]]
+            n |= on
         ok = (m >= -1e-4) | ((m > -0.06) & (old < 0))
         old[ok] = i
         cut[ok] = np.stack([w0, w1, w2], -1)[ok].clip(0, 1)
@@ -73,6 +80,7 @@ def nurie(uv, S):  # 絵の 点 → どの 三角の どこか
 
 
 def kage_no_moto(katas, h=0.03):  # くぼみの 暗さを 出す ための、ぜんぶ 合わせた 距離
+    katas = [k for k in katas if getattr(k, "utsusu", True)]
     lo, hi = A((-2.4, -0.45, -2.4)), A((2.4, 3.3, 2.4))
     n = np.ceil((hi - lo) / h).astype(int)
     step = 4
@@ -125,7 +133,22 @@ def yaku(katas, low, S, field):  # 色を 絵に 焼く
     return img[ix[0], ix[1]], on.mean()
 
 
-def glb(path, low, katas, bones, soft, img, q):
+def ookiku(v, W, names, bones, ook):
+    """骨ごとの 大きさ：その 骨の 場所を まん中に、先の 骨も まとめて 大きく（小さく）する。色を 焼いた あとなので、絵は そのまま"""
+    bones = {n: (p, np.asarray(x, float).copy()) for n, (p, x) in bones.items()}
+    W = W / np.maximum(W.sum(1, keepdims=True), 1e-9)
+    for b, s in ook.items():
+        ko = {b}
+        for _ in names:
+            ko |= {n for n in names if bones[n][0] in ko}
+        J = bones[b][1].copy()
+        v = J + (v - J) * (1 + (s - 1) * W[:, [names.index(n) for n in ko]].sum(1))[:, None]
+        for n in ko:
+            bones[n] = (bones[n][0], J + (bones[n][1] - J) * s)
+    return v, bones
+
+
+def glb(path, low, katas, bones, soft, img, q, ook=None, takasa=None):
     v, f, uv, kata = low["v"], low["f"], low["uv"], low["kata"]
     names = list(bones)
     nv = np.zeros_like(v)
@@ -135,7 +158,7 @@ def glb(path, low, katas, bones, soft, img, q):
         nv[ids] = k.grad(v[ids])[0]
         for b, w in k.omosa(v[ids], soft).items():
             W[ids, names.index(b)] += w
-    nn = muki(v, f, nv)
+    nn = muki(v, f, nv, np.array([k.deg for k in katas], float)[kata])
     keep = np.argsort(-W, 1)[:, :4]
     w4 = np.take_along_axis(W, keep, 1)
     w4[w4 < 0.02] = 0
@@ -143,6 +166,8 @@ def glb(path, low, katas, bones, soft, img, q):
     w8 = np.floor(w4 * 255 + 0.5).astype(int)
     w8[:, 0] += 255 - w8.sum(1)
     keep[w8 == 0] = 0
+    if ook:
+        v, bones = ookiku(v, W, names, bones, ook)
     lo, hi = v.min(0), v.max(0)
     sc = (hi - lo).max()
     p16 = np.round((v - lo) / sc * 65535).astype(np.uint16)
@@ -194,7 +219,7 @@ def glb(path, low, katas, bones, soft, img, q):
     cnt = len(at)
     qv = p16[c[at]]
     j = {
-        "asset": {"version": "2.0", "generator": "yume-yama nendo"},
+        "asset": {"version": "2.0", "generator": "yume-yama nendo", **({"extras": {"takasa": takasa}} if takasa else {})},
         "extensionsUsed": ["KHR_mesh_quantization", "EXT_texture_webp"],
         "extensionsRequired": ["KHR_mesh_quantization", "EXT_texture_webp"],
         "scene": 0,
@@ -226,41 +251,75 @@ def glb(path, low, katas, bones, soft, img, q):
     return cnt, len(idx) // 3, len(b.getvalue()), len(out)
 
 
+def blender(d):
+    with tempfile.TemporaryDirectory() as td:
+        np.savez(f"{td}/a.npz", **d)
+        r = subprocess.run(["blender", "-b", "--factory-startup", "-P", os.path.join(HERE, "herasu.py"), "--", f"{td}/a.npz", f"{td}/b.npz"], capture_output=True, text=True)
+        if not os.path.exists(f"{td}/b.npz"):
+            raise SystemExit(r.stdout[-3000:] + r.stderr[-3000:])
+        return {k: v for k, v in np.load(f"{td}/b.npz").items()}
+
+
+def hiraku(low, katas, uv, shita):
+    """絵を はる 場所を きめる。同じ 向きの 面が 前後に 重なる（しっぽと おしり など）と、絵も 重なって 色が うつる。
+    その ときは 部品ごとに 切り分けて やりなおす"""
+    v, f, kata = low["v"], low["f"], low["kata"]
+    d = {"v": v, "f": f, "kata": kata, "uv": uv, **({"shita": 1} if shita else {})}
+    bunke = np.zeros(len(f), np.int64)
+    P = v[f].mean(1).astype(F)
+    for kai in range(3):
+        low["uv"] = blender({**d, "bunke": bunke})["uv"]
+        kasa = []
+        nurie(low["uv"], 700, kasa)
+        if len(kasa) < 12:
+            return ""
+        if kai == 0:  # 部品ごと
+            for i, k in enumerate(katas):
+                on = [q for q in k.q if q["op"] == "+"]
+                m = kata == i
+                if len(on) > 1:
+                    bunke[m] = np.stack([q["f"](P[m]) for q in on], 1).argmin(1)
+        elif kai == 1:  # それでも 重なる 所は、三角を 奥と 手前に 分ける
+            for i, j in kasa:
+                bunke[i] = 1000 + bunke[i] % 1000
+    q = np.array([P[i] for i, _ in kasa])
+    return f"｜絵の 重なり {len(kasa)}点（{q.mean(0).round(2)} の あたり、{kata[kasa[0][0]]}番の 形）"
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("names")
     a.add_argument("--shita", action="store_true")
     a.add_argument("--out", default=os.path.join(ROOT, "assets", "models"))
     a = a.parse_args()
-    from doubutsu import NAKAMA
+    from daicho import DAICHO, KUMI
 
-    for name in list(NAKAMA) if a.names == "all" else a.names.split(","):
+    for name in KUMI.get(a.names) or a.names.split(","):
         t0 = time.time()
-        made = importlib.import_module(NAKAMA[name]).tsukuru()
+        mod, *nani = DAICHO[name].split(":")
+        made = importlib.import_module(mod).tsukuru(*nani)
         katas, bones, soft = made["kata"], made["hone"], made.get("soft", 0.05)
         up = 1.45 if a.shita else 1.0
         d = {"n": len(katas), "tris": [k.tris for k in katas], "uv": np.array([k.uv for k in katas], F)}
+        if a.shita:
+            d["shita"] = 1
         for i, k in enumerate(katas):
             v, f = k.amime(k.vox * up)
             d[f"v{i}"], d[f"f{i}"] = k.tsuku(v, 1), f
         t1 = time.time()
-        with tempfile.TemporaryDirectory() as td:
-            np.savez(f"{td}/a.npz", **d)
-            r = subprocess.run(["blender", "-b", "--factory-startup", "-P", os.path.join(HERE, "herasu.py"), "--", f"{td}/a.npz", f"{td}/b.npz"], capture_output=True, text=True)
-            if not os.path.exists(f"{td}/b.npz"):
-                raise SystemExit(r.stdout[-3000:] + r.stderr[-3000:])
-            low = {k: v for k, v in np.load(f"{td}/b.npz").items()}
+        low = blender(d)
         for i, k in enumerate(katas):  # へらした 点を、もう一度 面の 上に のせる
             ids = np.unique(low["f"][low["kata"] == i])
             low["v"][ids] = k.tsuku(low["v"][ids], 1)
+        chuui = hiraku(low, katas, d["uv"], a.shita)
         t2 = time.time()
         field = kage_no_moto(katas)
         S = 512 if a.shita else 1024
         img, full = yaku(katas, low, S if a.shita else S * 2, field)
         if not a.shita:
             img = cv2.resize(img, (S, S), interpolation=cv2.INTER_AREA)
-        cnt, tris, tx, size = glb(f"{a.out}/{name}.glb", low, katas, bones, soft, img, 88)
-        print(f"{name}: 点 {cnt}・三角 {tris}・骨 {len(bones)}・絵 {S}（{tx // 1024}KB・うまり {full:.0%}）・ぜんぶ {size // 1024}KB｜網目 {t1 - t0:.0f}s・へらす {t2 - t1:.0f}s・焼く {time.time() - t2:.0f}s", flush=True)
+        cnt, tris, tx, size = glb(f"{a.out}/{name}.glb", low, katas, bones, soft, img, 88, made.get("ookisa"), made.get("takasa"))
+        print(f"{name}: 点 {cnt}・三角 {tris}・骨 {len(bones)}・絵 {S}（{tx // 1024}KB・うまり {full:.0%}）・ぜんぶ {size // 1024}KB｜網目 {t1 - t0:.0f}s・へらす {t2 - t1:.0f}s・焼く {time.time() - t2:.0f}s{chuui}", flush=True)
 
 
 if __name__ == "__main__":

@@ -73,10 +73,11 @@
 - 場面を足すときは、`world3d.js` の `prepare`（描く準備。画面は固まらない）→ `holdCanvas`（見えている場面が板を持つ）→ `makeDraw`（影と絵を描く）の順に使う。
 - 山の道の形は `js/trail.js`（計算だけ。テストは `tests/trail.test.mjs`）。
 - 読みこめない端末・WebGL の無い端末では、平らな絵のまま遊べる。住所の後ろに `?flat` を付けると、平らな絵で出る（見くらべ用）。
-- 立体のモデルは `assets/models/<絵の名前>.glb`。モデルの無い敵は、今の絵を切り絵の立て看板として立てる。足すときは `world3d.js` の `MODELS` に名前を足す。正面がずれるモデルは `TURN` に「+z を向くように回す角度」を書く。
-- モデルの作り方：`python tools/model_src.py 名前`（白ふちを取る）→ `python tools/model-pipeline.py 名前`（Hugging Face の無料デモ TRELLIS → 軽量化）→ `node tools/turn.mjs 出力.png 名前`（四方から見て確かめる）。**平らなシール絵は板になる。** 敵は、立体に見える元絵を先に作る（Gemini で「soft vinyl toy figurine・three-quarter front view・plain white background」）。元絵は `docs/model-sources/`。
-- つれて いく「なかま」8ぴきは、`tools/nakama/` のプログラムで作った、骨入りのモデル（AIの絵・外のサービスは使っていない）。1ぴき1ファイル（`n1_hiyoko.py` など）で、玉・ひも・板をくっつけて形を書き、色を塗り、骨の場所を決める。直したら `python tools/nakama/kumu.py nakama-1 --shita`（下書き・約15秒）→ `python tools/nakama/kumu.py nakama-1`（本番）。Python に numpy・scipy・opencv・Pillow・scikit-image、ほかに `blender`（面をへらすときだけ使う）が要る。
-- なかまの動き（歩き方・まばたき・よろこび方・ひまなときのしぐさ）は `js/ui/nakama3d.js` が計算で作る。場面は、立つ場所と向きを決めて `live.step()` を毎コマ呼び、`live.joy()`・`live.shock()` を知らせるだけ。骨の名前を変えたら、両方を直す（`tests/nakama.test.mjs` が、動かない骨を見つける）。
+- 立体のモデルは `assets/models/<絵の名前>.glb`。主人公2人の服4着ずつ・敵16体・ぬし6体・なかま8ぴき、ぜんぶある（読めなかったときだけ、絵を切り絵の立て看板として立てる）。足すときは `world3d.js` の `MODELS` に名前を足す。
+- モデルは**38体とも骨入り**で、`tools/nendo/` のプログラムで作る（AIの絵・外のサービスは使っていない）。1体1ファイル（`n1_hiyoko.py`＝なかま、`t4_dondoko.py`＝敵、`b4_kuma.py`＝ぬし、`s_p1.py`＝主人公の服）で、玉・ひも・板をくっつけて形を書き、色を塗り、骨の場所を決める。直したら `python tools/nendo/kumu.py boss-g4 --shita`（下書き・約15秒）→ `python tools/nendo/kumu.py boss-g4`（本番・約40秒）。名前とファイルの対応は `daicho.py`。Python に numpy・scipy・opencv・Pillow・scikit-image、ほかに `blender`（面をへらすときだけ使う）が要る。
+- 動き（歩き方・まばたき・よろこび方・ひまなときのしぐさ・こうげき・ダメージ）は、計算で作る。共通の土台が `js/ui/puppet3d.js`、しぐさは `nakama3d.js`（なかま）・`hero3d.js`（主人公。手と足は「置きたい場所」から逆算する）・`foe3d.js`（敵とぬし。しぐさはずかんの文に合わせてある）。場面は、立つ場所と向きを決めて `live.step()` を毎コマ呼び、`live.joy()`・`live.act("hurt")` などを知らせるだけ。骨の名前を変えたら、両方を直す（`tests/nakama.test.mjs`・`tests/ugoki.test.mjs` が、動かない骨を見つける）。
+- 前の作り方（絵 → Hugging Face の無料デモ TRELLIS → 軽量化）の道具 `tools/model_src.py`・`tools/model-pipeline.py`・`tools/turn.mjs` と、元絵 `docs/model-sources/` は残してあるが、いまのモデルには使っていない（骨が入らず、体ごとしか動かせないため）。
+- 読んだモデルは、さいきん使った12体だけおぼえておく（`world3d.js` の `KEEP`。ずかんで全員を見てもスマホのメモリがふえない）。
 - three.js の作り直しは `node tools/mk_three.cjs`（となりの crane-game の node_modules を借りる）。いまの中身は r170。となりは r188 に上がっているので、作り直すと版が変わる（見た目と動きを全部たしかめ直すこと）。
 - キャラの形は、画面どうしで共有している。ひとつの画面が片づけると、ほかの画面では送り直しが要る。`makeDraw` の「コマの数を1つ進める」は、そのための直し。消すと、主人公が消えたままになることがある。
 

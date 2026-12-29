@@ -1,6 +1,6 @@
 # 1 ひよこ：まるい 体・三つ葉の とさか・せなかに リュック
 import numpy as np
-from doubutsu import lr, maru, medama, mikazuki, na, obi, tate
+from bui import lr, maru, medama, mikazuki, na, obi, tate
 from nendo import Kata, awase, hako, himo, muki, tama
 
 

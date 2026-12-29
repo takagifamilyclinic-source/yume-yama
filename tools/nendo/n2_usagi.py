@@ -1,6 +1,6 @@
 # 2 うさぎ：長い 耳・青い スカーフ・まるい しっぽ
 import numpy as np
-from doubutsu import kesaki, lr, maru, medama, na, nami, sen, sukaafu, tate
+from bui import kesaki, lr, maru, medama, na, nami, sen, sukaafu, tate
 from nendo import Kata, awase, himo, rgb, tama
 
 BL, BL2 = "#3f7cc4", "#234f8c"

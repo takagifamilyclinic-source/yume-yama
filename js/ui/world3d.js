@@ -2,30 +2,18 @@
 import * as T from "../vendor/three-lite.js";
 import { freshPace } from "./pace.js";
 import { liven, nakamaSize } from "./nakama3d.js";
+import { liveFoe } from "./foe3d.js";
+import { liveHero } from "./hero3d.js";
 
-// 立体のモデル（assets/models/<名前>.glb）がある絵。無い絵は、切り絵の板を立てる。
+// 立体のモデル（assets/models/<名前>.glb）が ある 絵。tools/nendo/ で 作り、ほねを hero3d.js・foe3d.js・nakama3d.js が 動かす。
+// 読めなかった ときは、切り絵の 板を 立てる。
 const MODELS = new Set([
-  "hero-p1-1",
-  "hero-p2-1",
-  "enemy-g1-kanji",
-  "enemy-g1-math",
-  "enemy-g3-kanji",
-  "enemy-g3-math",
-  "enemy-g3-rika",
-  "enemy-g3-shakai",
-  "boss-g1",
-  "boss-g3",
-  // なかま（tools/nakama/ で 作る。ほねが 入って いて、js/ui/nakama3d.js が 動かす）
+  ...["p1", "p2"].flatMap((p) => [1, 2, 3, 4].map((n) => `hero-${p}-${n}`)),
+  ...["g1", "g2", "g5", "g6"].flatMap((g) => [`enemy-${g}-kanji`, `enemy-${g}-math`]),
+  ...["g3", "g4"].flatMap((g) => ["kanji", "math", "rika", "shakai"].map((x) => `enemy-${g}-${x}`)),
+  ...[1, 2, 3, 4, 5, 6].map((g) => `boss-g${g}`),
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `nakama-${n}`),
 ]);
-// 立体化したままだと正面がばらばらなので、+z を向くように回す角度
-const TURN = {
-  "enemy-g1-math": -1.57,
-  "enemy-g1-kanji": 0.8,
-  "enemy-g3-shakai": 1.1, // せなかの 町も 見えるように、すこし ななめ
-  "boss-g1": 3.14,
-  "boss-g3": 0.2,
-};
 
 export const THEMES = {
   1: {
@@ -87,112 +75,58 @@ export function random(seed) {
   };
 }
 
-// ---- キャラの読みこみ（1度読んだら使い回す） ----
+// ---- キャラの読みこみ（1度読んだら、しばらく使い回す） ----
 const cache = new Map();
 const gltf = new T.GLTFLoader();
 const pictures = new T.TextureLoader();
 
-// 面を へらした モデルは 絵の つぎ目で 法線が 切れ、顔が かくかくする。
-// 同じ場所に ある 面の 向きを 平均して なめらかにする（70度より 折れている 所は 角のまま）
-export function soften(geo) {
-  const p = geo.attributes.position;
-  const ix = geo.index;
-  const n = ix ? ix.count : p.count;
-  geo.computeBoundingBox();
-  const { min, max } = geo.boundingBox;
-  const unit = 4000 / Math.max(max.x - min.x, max.y - min.y, max.z - min.z);
-  const pos = new Float64Array(p.count * 3);
-  for (let v = 0; v < p.count; v++) {
-    pos[v * 3] = p.getX(v);
-    pos[v * 3 + 1] = p.getY(v);
-    pos[v * 3 + 2] = p.getZ(v);
+// 使った ものを いちばん 新しい 所へ。多く なったら、古くて いま 立って いない ものから わすれる（スマホの メモリの ため）
+const KEEP = 12;
+function keep(name, src) {
+  cache.delete(name);
+  cache.set(name, src);
+  for (const [old, x] of [...cache]) {
+    if (cache.size <= KEEP) break;
+    if (old === name || x.busy > 0) continue;
+    cache.delete(old);
+    const maps = x.tex ? [x.tex] : [];
+    x.scene?.traverse((o) => {
+      o.geometry?.dispose();
+      if (o.material?.map) maps.push(o.material.map);
+    });
+    for (const tex of maps) tex.dispose();
+    // 読んだ すぐ あとに 立つ ことも あるので、もとの 絵は すこし 待ってから 手ばなす
+    setTimeout(() => x.busy > 0 || maps.forEach((tex) => tex.image?.close?.()), 8000);
   }
-  // 同じ 場所の 点に 同じ 番号を つける
-  const low = [min.x, min.y, min.z].map((x) => Math.round(x * unit));
-  const spot = new Int32Array(p.count);
-  const numbers = new Map();
-  for (let v = 0; v < p.count; v++) {
-    let key = 0;
-    for (let k = 0; k < 3; k++) key = key * 4099 + Math.round(pos[v * 3 + k] * unit) - low[k];
-    let id = numbers.get(key);
-    if (id === undefined) numbers.set(key, (id = numbers.size));
-    spot[v] = id;
-  }
-  // 面の 向き（長さ＝面の 広さ）と、場所ごとの 面の ならび
-  const faces = Math.floor(n / 3);
-  const f = new Float64Array(faces * 3);
-  const long = new Float64Array(faces);
-  const own = new Float32Array(p.count * 3);
-  const from = new Int32Array(numbers.size + 1);
-  const at = (i) => (ix ? ix.getX(i) : i);
-  for (let i = 0; i < faces; i++) {
-    const [a, b, c] = [at(i * 3) * 3, at(i * 3 + 1) * 3, at(i * 3 + 2) * 3];
-    const [ux, uy, uz] = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]];
-    const [vx, vy, vz] = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]];
-    f[i * 3] = uy * vz - uz * vy;
-    f[i * 3 + 1] = uz * vx - ux * vz;
-    f[i * 3 + 2] = ux * vy - uy * vx;
-    long[i] = Math.hypot(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]);
-    if (!(long[i] > 0)) continue;
-    for (const v of [a, b, c]) {
-      for (let k = 0; k < 3; k++) own[v + k] += f[i * 3 + k];
-      from[spot[v / 3] + 1] += 1;
-    }
-  }
-  for (let s = 0; s < numbers.size; s++) from[s + 1] += from[s];
-  const list = new Int32Array(from[numbers.size]);
-  const put = from.slice();
-  for (let i = 0; i < faces; i++) if (long[i] > 0) for (let k = 0; k < 3; k++) list[put[spot[at(i * 3 + k)]]++] = i;
-  const out = new Float32Array(p.count * 3);
-  for (let v = 0; v < p.count; v++) {
-    const [x, y, z] = [own[v * 3], own[v * 3 + 1], own[v * 3 + 2]];
-    const l = Math.hypot(x, y, z) || 1;
-    let [bx, by, bz] = [0, 0, 0];
-    for (let q = from[spot[v]]; q < from[spot[v] + 1]; q++) {
-      const i = list[q];
-      if ((f[i * 3] * x + f[i * 3 + 1] * y + f[i * 3 + 2] * z) / l <= 0.34 * long[i]) continue;
-      bx += f[i * 3];
-      by += f[i * 3 + 1];
-      bz += f[i * 3 + 2];
-    }
-    const m = Math.hypot(bx, by, bz);
-    out.set(m > 0 ? [bx / m, by / m, bz / m] : [0, 1, 0], v * 3);
-  }
-  geo.setAttribute("normal", new T.BufferAttribute(out, 3));
+  return src;
 }
 
+async function read(name) {
+  try {
+    if (MODELS.has(name)) {
+      const g = await gltf.loadAsync(`./assets/models/${name}.glb`);
+      // tall … 体の 高さ（ぼうしや つえを 入れない）。書いて ない モデルは、はしから はしまでで 合わせる
+      return keep(name, { solid: true, name, scene: g.scene, tall: g.asset.extras?.takasa, busy: 0 });
+    }
+  } catch {
+    /* モデルが読めなければ、下の切り絵にする */
+  }
+  try {
+    const tex = await pictures.loadAsync(`./assets/${name}.webp`);
+    tex.colorSpace = T.SRGBColorSpace;
+    return keep(name, { solid: false, tex, busy: 0 });
+  } catch {
+    return null; // つぎの候補へ
+  }
+}
+
+const coming = new Map(); // いま 読んで いる もの（同じ ものを 2回 読まない）
 export async function loadActor(names) {
   for (const name of names) {
-    if (cache.has(name)) return cache.get(name);
-    try {
-      if (MODELS.has(name)) {
-        const g = await gltf.loadAsync(`./assets/models/${name}.glb`);
-        const turned = new T.Group();
-        g.scene.traverse((o) => {
-          if (!o.isMesh) return;
-          if (o.geometry.attributes.normal) return;
-          soften(o.geometry);
-          o.material.flatShading = false; // 法線の ない モデルは 読みこみで 面ごとの 影に されている
-          o.material.needsUpdate = true;
-        });
-        g.scene.rotation.y = TURN[name] ?? 0;
-        turned.add(g.scene);
-        const made = { solid: true, name, scene: turned };
-        cache.set(name, made);
-        return made;
-      }
-    } catch {
-      /* モデルが読めなければ、下の切り絵にする */
-    }
-    try {
-      const tex = await pictures.loadAsync(`./assets/${name}.webp`);
-      tex.colorSpace = T.SRGBColorSpace;
-      const made = { solid: false, tex };
-      cache.set(name, made);
-      return made;
-    } catch {
-      /* つぎの候補へ */
-    }
+    if (cache.has(name)) return keep(name, cache.get(name));
+    if (!coming.has(name)) coming.set(name, read(name).finally(() => coming.delete(name)));
+    const src = await coming.get(name);
+    if (src) return src;
   }
   return null;
 }
@@ -221,31 +155,45 @@ export function scrap(root) {
     o.geometry?.dispose();
     for (const m of [].concat(o.material ?? [])) m.dispose();
     o.skeleton?.dispose();
+    if (o.userData.src) {
+      o.userData.src.busy -= 1; // けしきから いなく なった
+      o.userData.src = null;
+    }
   });
 }
 
 // 足もとを原点に、高さ height・正面 +z でそろえる
 export function makeActor(src, height, maxWidth = height * 1.35) {
   const root = new T.Group(); // 位置と向き
+  root.userData.src = src;
+  src.busy += 1;
   const body = new T.Group(); // のびちぢみ・かたむき
   root.add(body);
   const mats = [];
   let bones = null;
+  let unit = 1; // モデルの 1が、けしきの いくつ分か
   if (src.solid) {
     const { made: inner, bones: own } = copyOf(src.scene);
     bones = own;
     inner.updateMatrixWorld(true);
-    const box = new T.Box3().setFromObject(inner);
+    // ほねの ある モデルの 大きさは、点を 1つずつ 数えず、形の 箱から もとめる（スマホで 引っかからない ように）
+    let skin = null;
+    inner.traverse((o) => (skin ??= o.isSkinnedMesh ? o : null));
+    const box = skin
+      ? skin.geometry.boundingBox.clone().applyMatrix4(skin.skeleton.bones[0].matrixWorld.clone().multiply(skin.skeleton.boneInverses[0]))
+      : new T.Box3().setFromObject(inner);
     const size = box.getSize(V(0, 0, 0));
     const mid = box.getCenter(V(0, 0, 0));
-    const k = Math.min(height / size.y, maxWidth / Math.max(size.x, size.z));
-    inner.scale.multiplyScalar(k);
-    inner.position.set(-mid.x * k, -box.min.y * k, -mid.z * k);
+    unit = src.tall ? height / src.tall : Math.min(height / size.y, maxWidth / Math.max(size.x, size.z));
+    inner.scale.multiplyScalar(unit);
+    if (src.tall) inner.position.set(0, 0, 0); // 足もとの まん中に、体の じくが 来る
+    else inner.position.set(-mid.x * unit, -box.min.y * unit, -mid.z * unit);
     inner.traverse((o) => {
       if (!o.isMesh) return;
       if (o.isSkinnedMesh) {
-        o.computeBoundingSphere();
-        o.boundingSphere.radius *= 1.7; // とんだり はねたり しても、画面の はしで 消えない ように
+        o.boundingSphere = o.geometry.boundingSphere.clone();
+        o.boundingSphere.center.copy(mid);
+        o.boundingSphere.radius = size.length() * 0.85; // とんだり はねたり しても、画面の はしで 消えない ように
       }
       o.castShadow = true;
       o.material = o.material.clone();
@@ -276,24 +224,24 @@ export function makeActor(src, height, maxWidth = height * 1.35) {
     mats.push(mat);
     body.add(plate);
   }
-  return {
+  const made = {
     root,
     body,
     mats,
     height,
+    unit,
     solid: src.solid,
     name: src.name,
     bones,
     glow: mats[0]?.emissiveIntensity ?? 0,
   };
+  // live … 動かす 道具（puppet3d.js）。平らな 絵（モデルが 読めなかった とき）は null
+  made.live = liven(made) ?? liveFoe(made) ?? liveHero(made);
+  return made;
 }
 
-// なかま：動物ごとの 大きさで 立たせる。live … 動かす 道具（平らな 絵しか 読めなかった ときは null）
-export function makeNakama(src, height) {
-  const a = makeActor(src, height * nakamaSize(src.name), src.solid ? height * 1.7 : undefined);
-  a.live = liven(a);
-  return a;
-}
+// なかま：動物ごとの 大きさで 立たせる
+export const makeNakama = (src, height) => makeActor(src, height * nakamaSize(src.name), src.solid ? height * 1.7 : undefined);
 
 export function mat(color, extra = {}) {
   return new T.MeshStandardMaterial({
@@ -463,15 +411,24 @@ export function holdCanvas({ canvas }, el) {
 // 描く 前の したく：光や 影の 計算の しかた（シェーダー）を、画面を 止めずに 先に 作って おく。
 // いちど 作った ものは 捨てない。画面を 行き来する たびに 作り直すと、そのたびに 引っかかる。
 const kept = new Set();
-export async function prepare(gfx, scene, cam, lamp) {
-  lamp.castShadow = gfx.shade;
-  const made = gfx.r.compileAsync(scene, cam);
+async function compile(gfx, what, cam, scene) {
+  const made = gfx.r.compileAsync(what, cam, scene);
   for (const p of gfx.r.info.programs)
     if (!kept.has(p)) {
       kept.add(p);
       p.usedTimes += 1; // three.js は、使う 材料が 0に なった ものを 捨てる。1つ 多く 数えて おく
     }
   await Promise.race([made, new Promise((ok) => setTimeout(ok, 5000))]);
+}
+export async function prepare(gfx, scene, cam, lamp) {
+  lamp.castShadow = gfx.shade;
+  await compile(gfx, scene, cam);
+}
+// あとから けしきに 入る キャラ：したくが すむまで 見せない
+export async function joinLater(gfx, scene, cam, root) {
+  root.visible = false;
+  await compile(gfx, root, cam, scene);
+  root.visible = true;
 }
 
 // 1コマ 描く。影は 1秒に 30回まで 描きなおす（見分けは つかない）

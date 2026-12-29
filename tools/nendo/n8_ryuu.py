@@ -1,6 +1,6 @@
 # 8 金の こども竜：つの・はね・せなかの とげ・おなかの うろこ板
 import numpy as np
-from doubutsu import kesaki, lr, maru, medama, na, nami, sen, tate
+from bui import kesaki, lr, maru, medama, na, nami, sen, tate
 from nendo import Kata, awase, himo, ita, mazeru, rgb, tama
 
 G0, G1, PE, KO, OK = "#cf8f22", "#f7cd48", "#f6dba8", "#5e4030", "#e2a838"

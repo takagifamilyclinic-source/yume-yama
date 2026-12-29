@@ -13,6 +13,7 @@ import {
   loadActor,
   makeActor,
   makeNakama,
+  joinLater,
   scrap,
   mat,
   holdCanvas,
@@ -42,6 +43,7 @@ const STONE = {
 };
 // なかまの 見る 先（からだから 見た 左右・上下）：こちら・主人公・道の 先
 const PAL_EYES = { main: [-0.42, -0.1], me: [-0.42, -0.1], hero: [0.9, -0.36] };
+const HERO_EYES = { main: [-0.32, -0.04], me: [-0.32, -0.04], hero: [-0.95, 0.34] }; // 主人公が 見る 先（hero … なかま）
 const STAR = { bronze: "#d2803c", silver: "#c3d2e4", gold: "#ffc21f", mastered: "#35b562" };
 
 // ---- 山（学年の 区切りが 同じなら 使い回す） ----
@@ -798,12 +800,13 @@ export async function warmMountain(key, grades) {
 // nodes … [{kind:"unit"|"gate", grade, badge, label, date, boss:[絵の候補]}]、here … 主人公の マス
 export async function createMapView(el, { key, names, nodes, here }) {
   const on = { pick: null, zone: null }; // 画面ごとに 付けかえる
-  const [heroSrc, nakamaSrc, ...bossSrc] = await Promise.all([
-    loadActor(names.hero),
-    names.nakama ? loadActor(names.nakama) : null,
-    ...nodes.filter((n) => n.kind === "gate").map((n) => loadActor(n.boss)),
-  ]);
+  // ぬしは 6体いる。主人公が 出る のを 待たせない ように、読めた ものから あとで 立たせる
+  const gates = nodes.filter((n) => n.kind === "gate").map((n) => loadActor(n.boss));
+  const came = []; // もう 読めた ぬし
+  gates.forEach((g, i) => g.then((src) => (came[i] = src)));
+  const [heroSrc, nakamaSrc] = await Promise.all([loadActor(names.hero), names.nakama ? loadActor(names.nakama) : null]);
   if (!heroSrc) return null;
+  await Promise.race([Promise.all(gates), new Promise((ok) => setTimeout(ok, 300))]);
   const gfx = getRenderer();
   const { r, canvas } = gfx;
   const grades = nodes.map((n) => n.grade);
@@ -840,19 +843,23 @@ export async function createMapView(el, { key, names, nodes, here }) {
   const bosses = [];
   nodes.forEach((n, i) => {
     if (n.kind !== "gate") return;
-    const src = bossSrc[bosses.length];
     const a = trail.stops[i];
-    const rec = { a, i, actor: null };
-    bosses.push(rec);
-    if (src) {
+    const rec = { a, i, y: trail.height(a), beaten: !!n.date, waved: false, actor: null };
+    const stand = (src, late) => {
+      if (!src || (late && stopped)) return;
       const b = makeActor(src, 1.7, 2);
       const q = n.date ? trail.point(a + 0.4 / trail.radius(a), -2.1) : trail.point(a, 0, 0.32);
       b.root.position.set(q.x, q.y, q.z);
-      b.root.rotation.y = a + (b.solid ? 0 : 0);
+      b.root.rotation.y = a;
       if (n.date) b.root.scale.setScalar(0.72);
       mine.add(b.root);
       rec.actor = b;
-    }
+      if (late) joinLater(gfx, scene, cam, b.root);
+    };
+    const g = bosses.length;
+    bosses.push(rec);
+    if (g in came) stand(came[g]);
+    else gates[g].then((src) => stand(src, true));
     if (n.date) {
       const q = trail.point(a, -0.1, 0.3);
       const g = new T.Group();
@@ -870,6 +877,7 @@ export async function createMapView(el, { key, names, nodes, here }) {
   // ---- 主人公と なかま
   const hero = makeActor(heroSrc, 1.62);
   mine.add(hero.root);
+  const me = hero.live; // ほねの ある キャラは 自分で 動く（puppet3d.js）
   const nakama = nakamaSrc ? makeNakama(nakamaSrc, 0.72) : null;
   const pal = nakama?.live;
   if (nakama) mine.add(nakama.root);
@@ -1037,7 +1045,11 @@ export async function createMapView(el, { key, names, nodes, here }) {
       step = Math.abs(Math.sin((hopT / 0.7) * Math.PI * 2)) * 0.55;
     }
     const hq = trail.point(heroA, 0.1, 0.25);
-    place(hero, hq, now, 2.6, step);
+    const going = (Math.abs(heroA - heroWas) * trail.radius(heroA)) / dt; // 進む 早さ
+    if (me) {
+      hero.root.position.set(hq.x, hq.y, hq.z);
+      me.step(dt, { speed: going, eyes: HERO_EYES });
+    } else place(hero, hq, now, 2.6, step);
     // ふだんは こちらを 向き、歩くときは 進む方を 向く
     const face = heroA + (walk ? (walk.to > walk.from ? 1.35 : -1.35) : 0.35);
     hero.root.rotation.y += wrap(face - hero.root.rotation.y) * (1 - Math.exp(-10 * dt));
@@ -1050,7 +1062,7 @@ export async function createMapView(el, { key, names, nodes, here }) {
         nakama.root.position.set(nq.x, nq.y + 0.2 * smooth(clamp((0.95 - near) / 0.3)), nq.z);
         const to = heroA + (walk ? (walk.to > walk.from ? 1.35 : -1.35) : 0.45);
         nakama.root.rotation.y += wrap(to - nakama.root.rotation.y) * (1 - Math.exp(-9 * dt));
-        pal.step(dt, { speed: (Math.abs(heroA - heroWas) * trail.radius(heroA)) / dt, eyes: PAL_EYES });
+        pal.step(dt, { speed: going, eyes: PAL_EYES });
       } else {
         place(nakama, nq, now, 4, Math.abs(Math.sin(now * 3)) * 0.14 + step);
         nakama.root.rotation.y = heroA + 0.4;
@@ -1063,11 +1075,21 @@ export async function createMapView(el, { key, names, nodes, here }) {
     halo.rotation.z = Math.atan(slope / trail.radius(heroA));
     ring.scale.setScalar(1 + 0.16 * Math.sin(now * 3.4));
     ring.material.opacity = 0.55 + 0.35 * Math.sin(now * 3.4);
-    for (const b of bosses)
-      if (b.actor) {
+    for (const b of bosses) {
+      if (!b.actor) continue;
+      if (!b.actor.live) {
         const sq = Math.sin(now * 2.4 + b.i) * 0.03;
         b.actor.body.scale.set(1 - sq * 0.55, 1 + sq, 1 - sq * 0.55);
+        continue;
       }
+      const off = wrap(phi - b.a);
+      if (Math.abs(off) > 1.5 || Math.abs(b.y - y) > 9) continue; // 見えない 所の ぬしは 動かさない
+      // なかよく なった ぬしは、主人公が 前を 通ると よろこぶ
+      const near = Math.abs(heroA - b.a) * trail.radius(b.a) < 1.6;
+      if (near && !b.waved && b.beaten && walk) b.actor.live.joy();
+      b.waved = near;
+      b.actor.live.step(dt, { eyes: { main: [off, -0.05], me: [off, -0.05], hero: [wrap(Math.atan2(hero.root.position.x - b.actor.root.position.x, hero.root.position.z - b.actor.root.position.z) - b.a), 0.12] } });
+    }
     if (stars) {
       // 山の こちらがわの 分だけ
       let k = 0;
@@ -1268,6 +1290,7 @@ export async function createMapView(el, { key, names, nodes, here }) {
     hop() {
       if (hopT > 0) return;
       hopT = 0.7;
+      me?.joy();
       pal?.joy();
       const q = trail.point(heroA, 0.1, 1.2);
       sparks.burst(V(q.x, q.y, q.z), 12, 1.8, ["#ffd84f", "#ff9bc4", "#8fd8ff"], 0.07);

@@ -1,6 +1,6 @@
 # 4 青い 小鳥：ひこうき乗りの ぼうしと ゴーグル。羽を ひろげて とぶ
 import numpy as np
-from doubutsu import kesaki, lr, maru, medama, mikazuki, na, nami, noseru, obi, sen, tate
+from bui import kesaki, lr, maru, medama, mikazuki, na, nami, noseru, obi, sen, tate
 from nendo import Kata, awase, himo, ita, kasanari, kawa, mazeru, muki, rgb, smax, tama, tsutsu, wa
 
 B0, B1, HA, HA2 = "#5aa7e0", "#7cc8f2", "#2f7fc8", "#1f5ea6"

@@ -24,6 +24,7 @@ import {
 } from "./world3d.js";
 import { makePace } from "./pace.js";
 import { LOOKS, fuse, makeCrowd, roundBall } from "./crowd3d.js";
+import { tipOf } from "./hero3d.js";
 
 const HERO = new T.Vector3(-1.75, 0, 1.15);
 const ENEMY = new T.Vector3(1.7, 0, -0.75);
@@ -466,6 +467,9 @@ export async function createBattleView(
   const hero = makeActor(heroSrc, 1.75);
   const enemy = makeActor(enemySrc, boss ? 2.45 : 1.65, boss ? 2.9 : 2.1);
   const nakama = nakamaSrc ? makeNakama(nakamaSrc, 0.72) : null;
+  // ほねの ある キャラは 自分で 動く（puppet3d.js）。ここでは 立つ 場所と、大きな 動きの 合図だけ
+  const me = hero.live;
+  const foe = enemy.live;
   const pal = nakama?.live;
   const eyes = palEyes(boss);
   scene.add(hero.root, enemy.root);
@@ -477,6 +481,17 @@ export async function createBattleView(
   // 切り絵は、横を向くと細く見えるのでカメラの方へ向けておく
   const heroYaw = hero.solid ? yawTo(HERO, ENEMY) - 0.28 : 0.12;
   const enemyYaw = enemy.solid ? yawTo(ENEMY, V(-1.1, 0, 5)) : -0.2;
+  const PLAYER = V(-1.15, 0, 7.1); // あそんで いる 人（カメラ）
+  const heroEyes = {
+    main: [yawTo(HERO, ENEMY) - heroYaw, boss ? -0.16 : 0],
+    me: [yawTo(HERO, PLAYER) - heroYaw, -0.06],
+    hero: [yawTo(HERO, NAKAMA) - heroYaw, 0.3],
+  };
+  const foeEyes = {
+    main: [yawTo(ENEMY, HERO) - enemyYaw, boss ? 0.14 : 0.02],
+    me: [yawTo(ENEMY, PLAYER) - enemyYaw, boss ? 0.06 : -0.02],
+    hero: [yawTo(ENEMY, NAKAMA) - enemyYaw, boss ? 0.24 : 0.14],
+  };
 
   const color = BOLT[profileId] ?? "#ffd76a";
   const sparks = makeSparks(scene);
@@ -564,6 +579,13 @@ export async function createBattleView(
   reset();
 
   const chest = (a, p, k = 0.55) => V(p.x, a.height * k, p.z);
+  // つえの 先（ほねの ない ときは、手の あたり）
+  function tip() {
+    const b = hero.bones?.get("tama") ?? hero.bones?.get("tue");
+    if (!b) return chest(hero, HERO, 0.8).add(V(0.3, 0.6, -0.1));
+    hero.root.updateMatrixWorld(true);
+    return b.localToWorld(V(...(tipOf(hero.name) ?? [0, 0, 0])));
+  }
   const enemyMid = () => chest(enemy, ENEMY);
   function ring(p, flat, size, tint, delay = 0) {
     const m = rings.find((q) => !q.visible) ?? rings[0];
@@ -581,17 +603,29 @@ export async function createBattleView(
     });
   }
 
-  function heroCast() {
-    at(0, 0.16, (k) => (pose.hero.sq = -0.22 * smooth(k)));
+  function heroCast(big) {
+    const soft = me ? 0.3 : 1; // ほねで ひざを まげる ときは、体は あまり つぶさない
+    me?.act(big ? "smash" : "cast");
+    at(0, 0.16, (k) => (pose.hero.sq = -0.22 * soft * smooth(k)));
     at(0.16, 0.5, (k) => {
       pose.hero.y = Math.sin(k * Math.PI) * 0.75;
       pose.hero.spin = smooth(k) * Math.PI * 2;
-      pose.hero.sq = 0.16 * Math.sin(k * Math.PI);
+      pose.hero.sq = 0.16 * soft * Math.sin(k * Math.PI);
     });
-    at(0.66, 0.22, (k) => (pose.hero.sq = -0.16 * Math.sin(k * Math.PI)));
+    at(0.66, 0.22, (k) => (pose.hero.sq = -0.16 * soft * Math.sin(k * Math.PI)));
+    // 光が つえの 先に あつまる
+    at(0.06, big ? 0.9 : 0.28, () => {
+      const p = tip();
+      const [a, r] = [Math.random() * Math.PI * 2, 0.3 + Math.random() * 0.25];
+      const d = V(Math.cos(a) * r, Math.sin(a) * r, (Math.random() - 0.5) * r);
+      sparks.add(p.clone().add(d), d.multiplyScalar(-3.4), 0.045 + Math.random() * 0.03, 0.26, Math.random() < 0.6 ? color : "#ffffff", 0);
+    });
   }
   function knock(delay, power) {
-    call(delay, () => (pose.enemy.flash = 1));
+    call(delay, () => {
+      pose.enemy.flash = 1;
+      foe?.act("hurt", power);
+    });
     at(delay, 0.4, (k) => (pose.enemy.flash = 1 - k));
     at(delay, 0.75, (k) => {
       const back = Math.sin(Math.min(1, k * 1.15) * Math.PI) * power;
@@ -600,11 +634,16 @@ export async function createBattleView(
       pose.enemy.y =
         Math.abs(Math.sin(k * Math.PI * 2)) * 0.34 * power * (1 - k);
       pose.enemy.tilt = -0.42 * power * Math.sin(k * Math.PI);
-      pose.enemy.sq = Math.sin(k * Math.PI * 5) * 0.24 * (1 - k);
+      pose.enemy.sq = Math.sin(k * Math.PI * 5) * (foe ? 0.12 : 0.24) * (1 - k);
     });
   }
-  function fly(bolt, delay, len, from, to, arc) {
-    call(delay, () => (bolt.visible = true));
+  function fly(bolt, delay, len, to, arc) {
+    const from = V(0, 0, 0);
+    call(delay, () => {
+      bolt.visible = true;
+      from.copy(tip());
+      sparks.burst(from, 7, 1.7, [color, "#ffffff"], 0.06);
+    });
     at(delay, len, (k) => {
       bolt.position.lerpVectors(from, to, k);
       bolt.position.y += Math.sin(k * Math.PI) * arc;
@@ -629,16 +668,15 @@ export async function createBattleView(
   function hit(big) {
     if (mode !== "idle") return;
     reset();
-    heroCast();
+    heroCast(big);
     // なかまも いっしょに とんで、カメラが もどって きたら もう いちど よろこぶ
     call(0.14, () => pal?.joy(0.7));
     call(big ? 2.3 : 1.55, () => pal?.joy(big ? 1.4 : 1));
-    const from = chest(hero, HERO, 0.8).add(V(0.3, 0.6, -0.1));
     const to = enemyMid();
     const colors = [color, "#ffd84f", "#ffffff", "#ff9b6a"];
     if (!big) {
       setShot({ pos: V(-3.3, 1.5, 4.3), look: V(0.7, 1, -0.4), fov: 34 }, 7);
-      fly(bolts[0], 0.36, 0.3, from, to, 0.5);
+      fly(bolts[0], 0.36, 0.3, to, 0.5);
       call(0.62, () =>
         setShot(
           { pos: V(0.2, 1.25, 3.6), look: V(1.75, 0.85, -0.8), fov: 34 },
@@ -657,7 +695,7 @@ export async function createBattleView(
     // かいしんの いちげき：星を3つ集め、空から大きな星を落とす
     setShot({ pos: V(-3, 0.75, 3.7), look: V(-0.9, 1.6, 0.6), fov: 40 }, 8);
     const up = V(ENEMY.x, 4.3, ENEMY.z);
-    bolts.forEach((b, i) => fly(b, 0.3 + i * 0.08, 0.34, from, up, 0.8));
+    bolts.forEach((b, i) => fly(b, 0.3 + i * 0.08, 0.34, up, 0.8));
     call(0.6, () =>
       setShot({ pos: V(0.1, 0.5, 4.1), look: V(1.55, 2.4, -0.7), fov: 46 }, 12),
     );
@@ -694,22 +732,24 @@ export async function createBattleView(
     setShot({ pos: V(2.5, 1.7, 4.6), look: V(-0.5, 0.85, 0.4), fov: 35 }, 6);
     const dx = HERO.x - ENEMY.x + 0.85;
     const dz = HERO.z - ENEMY.z - 0.5;
-    at(0, 0.25, (k) => (pose.enemy.sq = -0.25 * smooth(k)));
+    foe?.act("bash");
+    at(0, 0.25, (k) => (pose.enemy.sq = (foe ? -0.08 : -0.25) * smooth(k)));
     at(0.25, 0.32, (k) => {
       pose.enemy.x = dx * k;
       pose.enemy.z = dz * k;
       pose.enemy.y = Math.sin(k * Math.PI) * 0.95;
-      pose.enemy.sq = 0.16 * Math.sin(k * Math.PI);
+      pose.enemy.sq = (foe ? 0.08 : 0.16) * Math.sin(k * Math.PI);
     });
     call(0.55, () => {
       sparks.burst(chest(hero, HERO, 0.6), 12, 2, ["#ffffff", "#cfc8e6"], 0.1);
       shake = calm ? 0 : 0.07;
+      me?.act("hurt");
       pal?.shock();
     });
     at(0.55, 0.6, (k) => {
       pose.hero.x = -0.55 * Math.sin(k * Math.PI);
-      pose.hero.tilt = -0.4 * Math.sin(k * Math.PI);
-      pose.hero.sq = Math.sin(k * Math.PI * 4) * 0.18 * (1 - k);
+      pose.hero.tilt = (me ? -0.12 : -0.4) * Math.sin(k * Math.PI);
+      pose.hero.sq = Math.sin(k * Math.PI * 4) * (me ? 0.05 : 0.18) * (1 - k);
     });
     at(0.68, 0.45, (k) => {
       pose.enemy.x = dx * (1 - k);
@@ -727,6 +767,7 @@ export async function createBattleView(
       const p = enemyMid();
       setShot({ pos: V(-0.9, 1, 5.2), look: V(1.9, 2.4, -2), fov: 42 }, 7);
       call(0.05, () => {
+        foe?.act("fall");
         sparks.burst(p, 50, 4.6, [color, "#ffd84f", "#ffffff"], 0.16);
         shake = calm ? 0 : 0.12;
       });
@@ -773,10 +814,11 @@ export async function createBattleView(
       pose.enemy.spin = Math.PI * 0.9 * smooth(k);
       pose.enemy.y = 0.35 * Math.sin(k * Math.PI);
     });
+    call(0.3, () => (running = true));
     at(0.3, 1.5, (k) => {
       pose.enemy.x = 2.6 * k;
       pose.enemy.z = -15 * k * k;
-      pose.enemy.y = Math.abs(Math.sin(k * Math.PI * 5)) * 0.55;
+      pose.enemy.y = Math.abs(Math.sin(k * Math.PI * 5)) * (foe ? 0.2 : 0.55);
       if (Math.random() < 0.4)
         sparks.add(
           V(ENEMY.x + pose.enemy.x, 0.15, ENEMY.z + pose.enemy.z),
@@ -793,7 +835,7 @@ export async function createBattleView(
 
   // ---- 毎コマ ----
   function place(a, base, yaw, p, t, beat) {
-    const breathe = calm ? 0 : Math.sin(t * beat) * 0.028;
+    const breathe = calm || a.live ? 0 : Math.sin(t * beat) * 0.028;
     const sq = (p.sq ?? 0) + breathe;
     a.root.position.set(base.x + (p.x ?? 0), p.y ?? 0, base.z + (p.z ?? 0));
     a.root.rotation.y = yaw + (p.spin ?? 0);
@@ -804,6 +846,7 @@ export async function createBattleView(
     a.root.scale.setScalar(Math.max(0.001, s));
   }
   let winTurn = 0;
+  let running = false; // てきが 走って にげて いる
   function update(dt) {
     now += dt * slow;
     for (const j of jobs) {
@@ -815,9 +858,9 @@ export async function createBattleView(
     if (jobs.length > 60) jobs = jobs.filter((j) => !j.done);
     for (const f of moving) f(now);
     let hp = pose.hero;
-    if (mode === "down" && now > 0) {
-      // やっつけたら、こちらを向いてとびはねる
-      winTurn = Math.min(1, winTurn + dt * 1.1);
+    // やっつけたら、こちらを向いてとびはねる
+    if (mode === "down" && now > 0) winTurn = Math.min(1, winTurn + dt * 1.1);
+    if (mode === "down" && now > 0 && !me) {
       hp = {
         ...hp,
         y: Math.abs(Math.sin(now * 5)) * 0.42 * winTurn,
@@ -841,10 +884,14 @@ export async function createBattleView(
       now + 0.7,
       3.1,
     );
-    if (mode === "idle" && !calm && !jobs.some((j) => !j.done))
+    if (mode === "idle" && !foe && !calm && !jobs.some((j) => !j.done))
       enemy.root.position.y = Math.max(0, Math.sin(now * 3.1)) * 0.07;
+    const beat = dt * slow;
+    // こちらを 向いた あとは、まっすぐ 前を 見る
+    me?.step(beat, { eyes: winTurn > 0.5 ? undefined : heroEyes, cheer: winTurn > 0.6, calm, lift: (hp.y ?? 0) / hero.unit });
+    foe?.step(beat, { eyes: mode === "idle" ? foeEyes : undefined, speed: running ? 6 : 0, calm, lift: (pose.enemy.y ?? 0) / enemy.unit });
     enemy.mats.forEach(
-      (m) => (m.emissiveIntensity = enemy.glow + (pose.enemy.flash ?? 0) * 1.6),
+      (m) => (m.emissiveIntensity = enemy.glow + (foe?.shine ?? 0) + (pose.enemy.flash ?? 0) * 1.6),
     );
     if (pal) {
       // やっつけたら、主人公と いっしょに こちらを 向いて よろこぶ
@@ -943,6 +990,9 @@ export async function createBattleView(
     draw(scene, sun, { w, h: ht });
     if (pace.drew(gap, busy)) w = 0; // 細かさが かわった
   }
+
+  // はじめに、その てきらしい しぐさを 1つ
+  call(0.9, () => foe?.play());
 
   await prepare(gfx, scene, cam, sun);
   // 用意して いる 間に ほかの 画面へ 行って いたら、板は 取らない

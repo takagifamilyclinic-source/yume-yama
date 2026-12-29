@@ -1,4 +1,4 @@
-# 仲間の 立体を つくる 道具「ねんど」。
+# 立体を つくる 道具「ねんど」（なかま・てき・ぬし・主人公）。
 #   形 … 「ここから 面まで どれだけ はなれて いるか」の 式（距離の式）を 足したり 引いたり して つくる。つなぎ目は とけて なめらかに なる
 #   色 … いちばん 近い 部品の 色＋上から ぬった 色。絵（テクスチャ）の 点ごとに 式で 計算するので、にじまない
 #   骨 … 部品ごとに どの 骨に つくか を 書いて おくと、つなぎ目の まざりぐあいは 自動で 決まる
@@ -6,6 +6,7 @@
 import math
 import numpy as np
 from scipy import ndimage as ndi
+from scipy.spatial import ConvexHull
 from skimage.measure import marching_cubes
 
 F = np.float32
@@ -89,7 +90,7 @@ def himo(pts, rad, n=20, side=None):
         s = np.asarray(side if side is not None else (1, 0, 0), float)
         S = nagare(np.broadcast_to(s, (len(pts), 3)) if s.ndim == 1 else s, n)
     L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))])
-    L = L / L[-1]
+    L = L / max(L[-1], 1e-9)
 
     def both(P):
         best = np.full(len(P), 1e9, F)
@@ -121,8 +122,20 @@ def himo(pts, rad, n=20, side=None):
             at = np.where(hit, L[i] * (1 - t) + L[i + 1] * t, at)
         return best, at
 
+    def tt(P):  # 道のりを なめらかに（ふしごとの 段が 出ない。もようを ぬる とき 用）
+        t = both(P)[1]
+        G = nagare(pts, 400).astype(F)
+        g = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=1))]).astype(F)
+        D = np.gradient(G, g, axis=0)
+        u = t * g[-1]
+        at_ = lambda M, u: np.stack([np.interp(u, g, M[:, j]) for j in range(3)], 1).astype(F)
+        for _ in range(4):
+            u = np.clip(u + np.clip(((P - at_(G, u)) * at_(D, u)).sum(1), -0.05, 0.05) * 0.8, 0, g[-1])
+        return (u / g[-1]).astype(F)
+
     f = lambda P: both(P)[0]
     f.t = lambda P: both(P)[1]
+    f.tt = tt
     f.C = C
     c = (C.min(0) + C.max(0)) / 2
     f.han = (c, float(np.linalg.norm(C - c, axis=1).max() + W.max()))
@@ -279,6 +292,8 @@ class Kata:
         s.name, s.vox, s.tris, s.uv, s.ke, s.kage, s.grow = name, vox, tris, uv, ke, kage, grow
         s.q, s.pt, s.bp, s.post = [], [], [], []
         s.tsuite = None  # ほかの 形の 骨に ついて 動く（服・ベルト）
+        s.utsusu = True  # ほかの 形に 影を 焼きつける。よく 動く うでは False（はなした とき、影だけ のこる）
+        s.deg = 52  # これより とがった 所は、角を 立てる
 
     def tasu(s, f, c, hone, k=0.06, soft=0.02):  # 足す。k＝つなぎ目の とけぐあい、soft＝となりの 部品との 色の まざりはば
         s.q.append({"op": "+", "f": f, "c": c if callable(c) else rgb(c), "b": hone, "k": k, "soft": soft})
@@ -416,3 +431,71 @@ class Kata:
         if ((e * n).sum(1) > 0).mean() < 0.5:
             f = f[:, ::-1]
         return v, f.astype(np.int32)
+
+
+class Kesshou(Kata):
+    """水しょう：点の 集まりを つつむ、かどの 立った 立体 1つ。面は 平らな まま のこす。
+    c(P, N, e, m, e2) … e＝ふちまでの 近さ、m＝面の 番号、e2＝2ばん目に 近い ふちまで（かどで 小さく なる）"""
+
+    def __init__(s, name, pts, c, hone, uv=1.0, kage=0.35):
+        super().__init__(name, uv=uv, kage=kage)
+        h = ConvexHull(np.asarray(pts, float))
+        eq = h.equations
+        nn, no = [], np.zeros(len(eq), int)
+        for i, q in enumerate(eq):  # 同じ 平面の 三角は 1つの 面に まとめる
+            for j, r in enumerate(nn):
+                if q[:3] @ r[:3] > 0.9995 and abs(q[3] - r[3]) < 2e-3:
+                    no[i] = j
+                    break
+            else:
+                no[i] = len(nn)
+                nn.append(q)
+        s.eq = A(nn)
+        s.v = A(h.points)
+        f = h.simplices.astype(np.int32)
+        e = np.cross(s.v[f[:, 1]] - s.v[f[:, 0]], s.v[f[:, 2]] - s.v[f[:, 0]])
+        f[(e * eq[:, :3]).sum(1) < 0] = f[(e * eq[:, :3]).sum(1) < 0][:, ::-1]
+        use = np.unique(f)
+        s.f = np.searchsorted(use, f).astype(np.int32)
+        s.v = s.v[use]
+        s.c, s.hone, s.deg, s.tris = c, hone, 6, len(f)
+
+    def men(s, P):
+        return P @ s.eq[:, :3].T + s.eq[:, 3]
+
+    def dist(s, P):
+        return s.men(P).max(1)
+
+    def grad(s, P, e=0):
+        return s.eq[s.men(P).argmax(1), :3], np.ones(len(P), F)
+
+    def tsuku(s, P, times=1):
+        return P
+
+    def color(s, P, N):
+        d = s.men(P)
+        m = d.argmax(1)
+        n = s.eq[m, :3]
+        k = n @ s.eq[:, :3].T
+        far = -d / np.sqrt(np.maximum(1 - k * k, 1e-4))
+        far[k > 0.9995] = 9
+        far.sort(1)
+        c = s.c(P, n, far[:, 0], m, far[:, 1])
+        for f, c2, soft, a, _ in s.pt:
+            t = np.clip(0.5 - f(P) / (2 * soft), 0, 1)
+            t = (t * t * (3 - 2 * t) * a)[:, None]
+            c = c * (1 - t) + (c2(P, N) if callable(c2) else c2) * t
+        return np.clip(c, 0, 1)
+
+    def omosa(s, P, soft):
+        return {s.hone: np.ones(len(P), F)}
+
+    def hada(s, o, d, far=6.0):
+        o, d = np.asarray(o, float), np.asarray(d, float) / np.linalg.norm(d)
+        a, b = s.eq[:, :3] @ d, -(s.eq[:, :3] @ o + s.eq[:, 3])
+        t = max(b[i] / a[i] for i in range(len(a)) if a[i] < -1e-9)
+        p = o + d * t
+        return p, s.eq[int(s.men(A([p])).argmax()), :3].astype(float)
+
+    def amime(s, vox=None):
+        return s.v, s.f

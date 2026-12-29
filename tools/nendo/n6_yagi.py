@@ -1,6 +1,6 @@
 # 6 こやぎ：うしろへ まがった つの・たれ耳・あごひげ・首に 金の すず
 import numpy as np
-from doubutsu import kesaki, lr, maru, medama, na, nami, obi, sen, tate
+from bui import kesaki, lr, maru, medama, na, nami, obi, sen, tate
 from nendo import Kata, awase, himo, mazeru, rgb, tama, tsutsu, wa
 
 W0, W1 = "#d8cdc8", "#fbf8f4"

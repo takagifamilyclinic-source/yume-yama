@@ -336,6 +336,7 @@
   min-width: 0;
   min-height: 176px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-content: space-between;
   gap: 6px;
@@ -345,6 +346,11 @@
 .is-isho .isho-card .hero {
   width: 100%;
   max-width: 124px;
+}
+/* 横に 広い 服の 絵も、カードから はみ出さない */
+.is-isho .isho-card .hero img {
+  max-width: 100%;
+  object-position: bottom;
 }
 .is-isho .isho-card.is-wearing {
   background: linear-gradient(var(--gold-1), var(--gold-2));
