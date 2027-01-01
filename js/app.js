@@ -7,6 +7,7 @@ import {
   BROKEN_KEY,
 } from "./state.js";
 import { coinsFor } from "./crane-link.js";
+import { tellKichi, aisatsu } from "./kichi-link.js";
 import { t } from "./strings.js";
 import { h, clear } from "./ui/dom.js";
 import * as profiles from "./ui/profiles.js";
@@ -61,6 +62,7 @@ const ctx = {
   commit(next) {
     saveFailed = !record.set(next);
     if (saveFailed) showSaveWarning();
+    tellKichi(window, ctx.profile(), ctx.today());
   },
   go(route, params = {}) {
     render(route, params);
@@ -99,6 +101,7 @@ function render(route, params) {
   target.mount(root, ctx, params);
   shown.state = ctx.state; // この 記録で 作った 画面
   shown.coins = coinsFor(storage, profileId);
+  tellKichi(window, ctx.profile(), ctx.today());
 }
 
 // ホームを 開いたまま、日づけ・勉強の 記録・クレーンの コインが かわっていたら 作りなおす
@@ -143,6 +146,7 @@ try {
   profileId = null;
   render("profiles", {});
 }
+aisatsu(window);
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   // はじめて 開いたとき（まだ 何も たくわえて いない）は、入れかえに 数えない

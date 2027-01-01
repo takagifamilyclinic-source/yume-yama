@@ -4,6 +4,7 @@
   inset: 0;
   z-index: 4;
   overflow: hidden;
+  overflow: clip; /* hidden だけだと、Tab で 見えない ボタンへ うつった ときに 画面が ずれる */
   background: linear-gradient(#58b7f5, #d9f3ff 60%, #8fd65a);
   user-select: none;
   -webkit-user-select: none;

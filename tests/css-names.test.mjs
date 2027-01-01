@@ -18,3 +18,12 @@ test("1つの class の もとの規則は、1つの CSS だけに ある", () =
   const twice = [...where].filter(([, v]) => v.size > 1).map(([k, v]) => `.${k}: ${[...v].join(" と ")}`);
   assert.deepEqual(twice, []);
 });
+
+test("画面いっぱいの 箱は 巻けない（こたえの あとに Tab を おすと、右へ 引っこむ 数字の ボタンへ うつり、画面が 横に 600ピクセル ずれた）", () => {
+  for (const [f, name] of [["play.css", ".pl"], ["world.css", ".world"]]) {
+    const css = fs.readFileSync(new URL(f, dir), "utf8");
+    const body = css.match(new RegExp("(?:^|\\n)\\" + name + " \\{([^}]*)\\}"))?.[1] ?? "";
+    // 古い Safari は clip を 知らないので、hidden を 先に 書いておく
+    assert.match(body, /overflow: hidden;\s*overflow: clip;/, name);
+  }
+});
